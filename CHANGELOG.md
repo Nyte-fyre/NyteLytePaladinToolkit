@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (NyteCore retrofit)
+
+- Phase 1, style: the Toolkit now embeds NyteCore (`Libs/NyteCore`, the
+  shared Nyte UI library) and uses its look everywhere: flat dark windows
+  with 1 px borders, the purple suite accent, the shared font, buttons with
+  hover/pressed states, and the standard icon trim. Gold stays only as a
+  Paladin flavour (glows, max-stack highlights, the Seal bar).
+- Startup waits for NyteCore (`NyteCoreReady`); if a too-old NyteCore is
+  running, the addon says so once and stays off.
+
 ## 0.12.0
 
 - Proc tracking next to the Seal Tracker, with the stack count big in the
