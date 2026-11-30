@@ -4,6 +4,10 @@ local function slash(msg)
 	SlashCmdList.NYTELYTEPALADINTOOLKIT(msg)
 end
 
+-- The embedded NyteCore won the election and the addon started through it.
+assert(P.NC and P.NC == _G.NyteCore and (P.NC.API or 0) >= P.NYTECORE_API_NEEDED, "started through NyteCoreReady")
+assert(P.NC.embedded and P.NC.style and P.NC.StyleFrame, "embedded NyteCore with its style API")
+
 assert(NyteLytePaladinToolkitDB.version == P.Config.DB_VERSION, "db version")
 assert(NyteLytePaladinToolkitDB.profileKeys["Player-1-TESTER"] == "Default", "profile keyed by GUID")
 assert(P.profile and P.profile.specMode == "auto", "default spec mode")

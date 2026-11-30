@@ -64,24 +64,9 @@ function Frames:GetAnchor(module)
 	local mover = CreateFrame("Frame", nil, anchor)
 	mover:SetAllPoints()
 	mover:SetFrameStrata("HIGH")
-	-- Holy gold box with a thin gold edge (see UI/Theme.lua).
-	local c = PK.Theme.colors
-	local bg = mover:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(c.mover[1], c.mover[2], c.mover[3], c.mover[4])
-	for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-		{ "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-		local line = mover:CreateTexture(nil, "BORDER")
-		line:SetColorTexture(c.gold[1], c.gold[2], c.gold[3], 0.9)
-		line:SetPoint(edge[1])
-		line:SetPoint(edge[2])
-		if edge[3] then
-			line:SetHeight(1)
-		else
-			line:SetWidth(1)
-		end
-	end
-	local label = mover:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	-- The shared Nyte mover look: translucent accent fill, 1 px black edge.
+	PK.Theme.StyleFrame(mover, { bg = "mover", border = "border" })
+	local label = PK.Theme.Text(mover, "", "small", "text")
 	label:SetPoint("CENTER")
 	mover:Hide()
 	anchor.mover = mover
@@ -209,11 +194,8 @@ function Frames:ShowGrid(show)
 		local w, h = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
 		local function line(horizontal, offset, center)
 			local t = grid:CreateTexture(nil, "BACKGROUND")
-			if center then
-				t:SetColorTexture(1, 0.3, 0.3, 0.5)
-			else
-				t:SetColorTexture(1, 1, 1, 0.12)
-			end
+			local r, g, b = PK.Theme.RGBA(center and "accent" or "text")
+			t:SetColorTexture(r, g, b, center and 0.5 or 0.12)
 			if horizontal then
 				t:SetPoint("LEFT", grid, "LEFT", 0, offset)
 				t:SetPoint("RIGHT", grid, "RIGHT", 0, offset)
@@ -252,10 +234,10 @@ function IconMixin:SetState(state)
 	self.icon:SetDesaturated(desat)
 	self.icon:SetAlpha(state == "unusable" and 0.5 or 1)
 	if state == "missing" then
-		self.border:SetVertexColor(1, 0.1, 0.1, 1)
+		self.border:SetVertexColor(PK.Theme.RGBA("danger"))
 		self.border:Show()
 	elseif state == "wrong" then
-		self.border:SetVertexColor(1, 0.85, 0.1, 1)
+		self.border:SetVertexColor(PK.Theme.RGBA("holy"))
 		self.border:Show()
 	else
 		self.border:Hide()
@@ -346,15 +328,16 @@ function Frames:AcquireIcon(parent, size)
 		f = CreateFrame("Frame", nil, parent)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
 		f.icon:SetAllPoints()
-		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		-- Shared icon trim with a 1 px black inset border.
+		PK.Theme.StyleIcon(f.icon)
 		f.cooldown = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
-		f.cooldown:SetAllPoints()
+		f.cooldown:SetAllPoints(f.icon)
 		f.cooldown:SetDrawEdge(false)
-		-- Thin edges: a subtle dark frame always, a 2px red one when missing.
-		PK.Theme.Edge(f, 0, 0, 0, 0.9, 1, "OVERLAY")
-		f.border = PK.Theme.Edge(f, 1, 0.1, 0.1, 1, 2, "OVERLAY")
+		-- A 2 px state edge: danger when missing, Paladin gold when "wrong".
+		f.border = PK.Theme.Edge(f, 1, 1, 1, 1, 2)
 		f.border:Hide()
-		f.text = f:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		-- Overlay numbers keep an outline (the shared rule for small counts).
+		f.text = PK.Theme.Text(f, "", "section", "text", "OVERLAY", "OUTLINE")
 		f.text:SetPoint("BOTTOMRIGHT", -1, 1)
 		for k, fn in pairs(IconMixin) do
 			f[k] = fn

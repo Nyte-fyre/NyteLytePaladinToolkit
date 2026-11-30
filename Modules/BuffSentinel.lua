@@ -312,24 +312,24 @@ function M:PrintCheck(reason)
 	for _, r in ipairs(results) do
 		local text
 		if r.status == "ok" then
-			text = "|cff40ff40" .. (r.aura and r.aura.name or "ok") .. "|r"
+			text = PK.Theme.Color("ok", r.aura and r.aura.name or "ok")
 		elseif r.status == "active" then
-			text = "|cff40ff40" .. (r.aura and r.aura.name or "ok") .. " (" .. formatTime(r.remaining) .. " left)|r"
+			text = PK.Theme.Color("ok", (r.aura and r.aura.name or "ok") .. " (" .. formatTime(r.remaining) .. " left)")
 		elseif r.status == "expiring" then
 			problems = problems + 1
-			text = "|cffffd040" .. L["%s (%s left)"]:format(r.aura and r.aura.name or "?", formatTime(r.remaining)) .. "|r"
+			text = PK.Theme.Color("holy", L["%s (%s left)"]:format(r.aura and r.aura.name or "?", formatTime(r.remaining)))
 		elseif r.status == "idle" then
-			text = "|cff909090" .. L["checked in combat"] .. "|r"
+			text = PK.Theme.Color("dim", L["checked in combat"])
 		elseif r.status == "wrong" then
 			problems = problems + 1
-			text = "|cffffd940" .. tostring(r.detail) .. "|r"
+			text = PK.Theme.Color("holy", tostring(r.detail))
 		elseif r.status == "duplicate" then
 			problems = problems + 1
-			text = "|cffffd040" .. L["%s is also running from %s (they don't stack)"]:format(r.aura and r.aura.name or "?",
-				tostring(r.other)) .. "|r"
+			text = PK.Theme.Color("holy", L["%s is also running from %s (they don't stack)"]:format(r.aura and r.aura.name or "?",
+				tostring(r.other)))
 		else
 			problems = problems + 1
-			text = "|cffff4040" .. L["missing"] .. "|r"
+			text = PK.Theme.Color("alarm", L["missing"])
 		end
 		parts[#parts + 1] = r.label .. ": " .. text
 	end

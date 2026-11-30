@@ -40,9 +40,9 @@ local function buildWarning(anchor)
 	icon:SetSize(36, 36)
 	icon:SetPoint("LEFT")
 	warning.icon = icon
-	local text = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	local text = PK.Theme.Text(warning, "", 24, "text", "OVERLAY", "OUTLINE")
 	text:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-	text:SetTextColor(1, 0.2, 0.2)
+	text:SetTextColor(PK.Theme.RGBA("danger"))
 	text:SetText(L["RIGHTEOUS FURY MISSING"])
 	if warning.CreateAnimationGroup then
 		local ag = warning:CreateAnimationGroup()
@@ -60,9 +60,8 @@ end
 
 local function tauntLabel(icon)
 	if not icon.label then
-		icon.label = icon:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		icon.label = PK.Theme.Text(icon, "", "small", "holy", "OVERLAY", "OUTLINE")
 		icon.label:SetPoint("BOTTOM", icon, "TOP", 0, 2)
-		icon.label:SetTextColor(1, 0.82, 0)
 	end
 	return icon.label
 end
@@ -158,7 +157,7 @@ local function rfReminder(reason)
 	if not (M.enabled and settings().rfSound and rfMissing()) then
 		return
 	end
-	PK:Print(reason .. ": |cffff4040" .. L["Righteous Fury is not active."] .. "|r")
+	PK:Print(reason .. ": " .. PK.Theme.Color("alarm", L["Righteous Fury is not active."]))
 	PK.Sounds:Play("rf")
 end
 

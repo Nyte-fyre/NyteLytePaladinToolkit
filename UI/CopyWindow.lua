@@ -18,17 +18,40 @@ local function Build()
 	frame = PK.Theme.CreateWindow("NyteLytePaladinToolkitCopyWindow", PK.displayName, 720, 540)
 	titleText = frame.titleText
 
-	scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 16, -52)
-	scroll:SetPoint("BOTTOMRIGHT", -36, 46)
+	-- Text well in the shared style (like NyteCore's text window): a flat
+	-- inset box with a wheel-scrolled edit box, no Blizzard scroll template.
+	local pad = PK.NC.style.pad
+	local well = CreateFrame("Frame", nil, frame)
+	well:SetPoint("TOPLEFT", pad, -48)
+	well:SetPoint("BOTTOMRIGHT", -pad, 46)
+	PK.Theme.StyleFrame(well, { bg = "bgAlt" })
+
+	scroll = CreateFrame("ScrollFrame", nil, well)
+	scroll:SetPoint("TOPLEFT", 4, -4)
+	scroll:SetPoint("BOTTOMRIGHT", -4, 4)
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(self, delta)
+		local range = self:GetVerticalScrollRange() or 0
+		self:SetVerticalScroll(math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - delta * 30)))
+	end)
 
 	editBox = CreateFrame("EditBox", nil, scroll)
 	editBox:SetMultiLine(true)
 	editBox:SetAutoFocus(false)
 	editBox:SetMaxLetters(0)
-	editBox:SetFontObject(ChatFontNormal)
-	editBox:SetWidth(660)
+	PK.Theme.Font(editBox, "small", "text")
+	editBox:SetWidth(680)
 	editBox:SetHeight(440)
+	-- Keep the cursor in view while typing or pasting.
+	editBox:SetScript("OnCursorChanged", function(_, _, y, _, h)
+		local top, height = scroll:GetVerticalScroll() or 0, scroll:GetHeight() or 0
+		y = -(y or 0)
+		if y < top then
+			scroll:SetVerticalScroll(y)
+		elseif y + (h or 0) > top + height then
+			scroll:SetVerticalScroll(y + (h or 0) - height)
+		end
+	end)
 	editBox:SetScript("OnEscapePressed", function(self)
 		self:ClearFocus()
 		frame:Hide()
@@ -41,40 +64,31 @@ local function Build()
 		end
 	end)
 	scroll:SetScrollChild(editBox)
-	scroll:EnableMouse(true)
-	scroll:SetScript("OnMouseDown", function()
+	well:EnableMouse(true)
+	well:SetScript("OnMouseDown", function()
 		editBox:SetFocus()
 	end)
 
-	selectAll = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	selectAll:SetSize(120, 24)
-	selectAll:SetPoint("BOTTOMLEFT", 16, 14)
-	selectAll:SetText(L["Select all"])
-	selectAll:SetScript("OnClick", function()
+	selectAll = PK.Theme.Button(frame, L["Select all"], 120, function()
 		editBox:SetFocus()
 		editBox:HighlightText()
 	end)
+	selectAll:SetPoint("BOTTOMLEFT", pad, 14)
 
-	accept = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	accept:SetSize(120, 24)
-	accept:SetPoint("BOTTOMLEFT", 16, 14)
-	accept:SetText(L["Import"])
-	accept:SetScript("OnClick", function()
+	accept = PK.Theme.Button(frame, L["Import"], 120, function()
 		if onAcceptFn and onAcceptFn(editBox:GetText()) then
 			frame:Hide()
 		end
 	end)
+	accept:SetPoint("BOTTOMLEFT", pad, 14)
 
-	hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	hint = PK.Theme.Text(frame, "", "small", "dim")
 	hint:SetPoint("LEFT", selectAll, "RIGHT", 10, 0)
 
-	local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	close:SetSize(90, 24)
-	close:SetPoint("BOTTOMRIGHT", -16, 14)
-	close:SetText(L["Close"])
-	close:SetScript("OnClick", function()
+	local close = PK.Theme.Button(frame, L["Close"], 90, function()
 		frame:Hide()
 	end)
+	close:SetPoint("BOTTOMRIGHT", -pad, 14)
 end
 
 function CopyWindow:Show(title, text)

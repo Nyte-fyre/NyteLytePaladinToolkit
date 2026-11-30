@@ -16,13 +16,25 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOC = os.path.join(ROOT, "NyteLytePaladinToolkit.toc")
 
 
+def xml_scripts(rel):
+    """The <Script file="..."/> entries of an XML file in the TOC (e.g. the
+    embedded NyteCore's embed.xml), relative to the addon folder."""
+    base = os.path.dirname(rel)
+    src = read(os.path.join(ROOT, rel))
+    return [os.path.join(base, m.replace("\\", os.sep)) for m in re.findall(r'<Script file="([^"]+)"', src)]
+
+
 def toc_files():
     files = []
     with open(TOC, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line and not line.startswith("#"):
-                files.append(line.replace("\\", os.sep))
+                rel = line.replace("\\", os.sep)
+                if rel.endswith(".xml"):
+                    files.extend(xml_scripts(rel))
+                else:
+                    files.append(rel)
     return files
 
 
@@ -38,6 +50,8 @@ def new_runtime(flags):
     if "MOCK_CLASS_WARRIOR" in flags:
         lua.execute('MOCK_CLASS = "WARRIOR"')
     lua.execute(read(os.path.join(ROOT, "tests", "mocks.lua")))
+    if "MOCK_OLD_CORE" in flags:
+        lua.execute(OLD_CORE_PRELUDE)
     loader = lua.eval("""function(src, name, ns)
         local f, err = loadstring(src, "@" .. name)
         if not f then error(err) end
@@ -143,7 +157,9 @@ RESULT = {
 
 # Globals the addon is allowed to create (everything else is a leak, e.g. a
 # missing `local`). Frame names, slash commands and keybinding labels are fine.
-ALLOWED_GLOBAL_PREFIXES = ("NyteLytePaladinToolkit", "SLASH_NYTELYTEPALADINTOOLKIT", "BINDING_")
+ALLOWED_GLOBAL_PREFIXES = ("NyteLytePaladinToolkit", "SLASH_NYTELYTEPALADINTOOLKIT", "BINDING_",
+                           # the embedded NyteCore and the libraries it ships
+                           "NyteCore", "SLASH_NYTECORE", "LibStub")
 TEST_GLOBALS = {"RESULT", "M1_OK", "M2_OK", "M3_OK", "M4_OK", "M5_OK", "M6_OK", "LOGIC_OK", "MOCK_GLOBALS_BEFORE"}
 
 
@@ -184,12 +200,32 @@ RESULT = { errorsCaptured = 0, errorsRaised = 0, decision = "dormant (Warrior)",
   probeTextLength = 0, combatUnitHealth = "-", combatCooldown = "-" }
 """
 
+# A NyteCore older than this addon needs is running (e.g. another addon's
+# copy from before API 1): the addon stays off, says why once, and leaves
+# saved settings alone.
+OLD_CORE_PRELUDE = r"""
+NyteCoreReady = function(fn) fn({ version = 0, API = 0, BUILD = 1 }) end
+"""
+OLD_CORE_CHECKS = r"""
+MOCK.fire("ADDON_LOADED", "NyteLytePaladinToolkit")
+MOCK.fire("PLAYER_LOGIN")
+local P = NyteLytePaladinToolkit
+assert(P.dormant == true and P.NC == nil, "too old NyteCore: dormant")
+assert(MOCK.printed[#MOCK.printed]:find("needs NyteCore API 1", 1, true), "explains once")
+local printed = #MOCK.printed
+SlashCmdList.NYTELYTEPALADINTOOLKIT("")
+assert(MOCK.printed[#MOCK.printed]:find("NyteCore", 1, true), "slash explains the NyteCore problem")
+assert(_G.NyteLytePaladinToolkitBuffButton == nil, "nothing built")
+RESULT = { decision = "dormant (old NyteCore)" }
+"""
+
 SCENARIOS = [
     ("forever-shaped client", []),
     ("no issecretvalue", ["MOCK_NO_SECRETS"]),
     ("no C_SpellBook / C_UnitAuras", ["MOCK_NO_SPELLBOOK", "MOCK_NO_AURAS"]),
     ("account file lost, character backup restores", ["MOCK_CHAR_BACKUP"]),
     ("non-Paladin (Warrior): dormant", ["MOCK_CLASS_WARRIOR"]),
+    ("NyteCore too old: dormant", ["MOCK_OLD_CORE"]),
 ]
 
 
@@ -198,8 +234,8 @@ def main():
     for name, flags in SCENARIOS:
         try:
             lua = new_runtime(flags)
-            if "MOCK_CLASS_WARRIOR" in flags:
-                lua.execute(DORMANT_CHECKS)
+            if "MOCK_CLASS_WARRIOR" in flags or "MOCK_OLD_CORE" in flags:
+                lua.execute(OLD_CORE_CHECKS if "MOCK_OLD_CORE" in flags else DORMANT_CHECKS)
                 r = lua.globals().RESULT
                 errors = lua.eval("#NyteLytePaladinToolkit.errorList + #MOCK.errorsRaised")
                 leaked = leaked_globals(lua)

@@ -701,16 +701,19 @@ local function buildButton()
 	installCycling(anchor)
 	button.icon = button:CreateTexture(nil, "ARTWORK")
 	button.icon:SetAllPoints()
-	button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 	button.icon:SetTexture(Theme.ICON_BLESSING)
-	Theme.Edge(button, 1, 0.82, 0.25, 0.9, 1, "OVERLAY")
+	-- Shared icon trim with the 1 px black inset border (built out of
+	-- combat: this runs through the CombatQueue).
+	Theme.StyleIcon(button.icon)
 	local hl = button:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
-	hl:SetColorTexture(1, 0.9, 0.5, 0.25)
+	local ar, ag2, ab = Theme.RGBA("accent")
+	hl:SetColorTexture(ar, ag2, ab, 0.25)
 	button.glow = button:CreateTexture(nil, "OVERLAY")
 	button.glow:SetPoint("TOPLEFT", -4, 4)
 	button.glow:SetPoint("BOTTOMRIGHT", 4, -4)
-	button.glow:SetColorTexture(1, 0.85, 0.3, 0.45)
+	local gr, gg, gb = Theme.RGBA("holy")
+	button.glow:SetColorTexture(gr, gg, gb, 0.45)
 	button.glow:SetBlendMode("ADD")
 	button.glow:Hide()
 	local ag = button.glow.CreateAnimationGroup and button.glow:CreateAnimationGroup()
@@ -727,9 +730,9 @@ local function buildButton()
 	classIcon:SetSize(16, 16)
 	classIcon:SetPoint("TOPLEFT", button, "TOPRIGHT", 8, -1)
 	classIcon:Hide()
-	targetText = anchor:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	targetText = PK.Theme.Text(anchor, "", nil, "text")
 	targetText:SetPoint("LEFT", classIcon, "RIGHT", 4, 0)
-	countText = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	countText = PK.Theme.Text(anchor, "", "small", "gold")
 	countText:SetPoint("TOPLEFT", targetText, "BOTTOMLEFT", 0, -3)
 
 	button:SetScript("OnEnter", function(self)
@@ -744,21 +747,25 @@ local function buildButton()
 				.. " (" .. (n.reason == "missing" and L["missing"] or L["%s left"]:format(formatLeft(n.left))) .. ")",
 				1, 1, 1, true)
 		else
-			GameTooltip:AddLine(L["Nobody needs your Blessing right now."], 1, 1, 1, true)
+			local r, g, b = Theme.RGBA("text")
+			GameTooltip:AddLine(L["Nobody needs your Blessing right now."], r, g, b, true)
 		end
 		GameTooltip:AddLine(settings().refreshLowest
 			and L["One press = one cast. Missing Blessings come first, then ones about to run out, then the lowest timer."]
 			or L["One press = one cast. Missing Blessings come first, then ones about to run out."], 0.7, 0.7, 0.7, true)
 		if M.missingNames and #M.missingNames > 0 then
-			GameTooltip:AddLine(L["Need it: %s"]:format(table.concat(M.missingNames, ", ")), 1, 0.82, 0.25, true)
+			local r, g, b = Theme.RGBA("accentLight")
+			GameTooltip:AddLine(L["Need it: %s"]:format(table.concat(M.missingNames, ", ")), r, g, b, true)
 		end
 		if inGroup() and not PK.Compat.InCombat() then
 			local gaps, uncovered = M:CoverageText()
 			if gaps ~= "" then
-				GameTooltip:AddLine(L["Group missing (any paladin): %s"]:format(gaps), 0.9, 0.7, 0.5, true)
+				local r, g, b = Theme.RGBA("holy")
+				GameTooltip:AddLine(L["Group missing (any paladin): %s"]:format(gaps), r, g, b, true)
 			end
 			if uncovered ~= "" then
-				GameTooltip:AddLine(L["No Blessings assigned for: %s"]:format(uncovered), 0.9, 0.5, 0.4, true)
+				local r, g, b = Theme.RGBA("danger")
+				GameTooltip:AddLine(L["No Blessings assigned for: %s"]:format(uncovered), r, g, b, true)
 			end
 		end
 		GameTooltip:Show()
@@ -776,11 +783,11 @@ local function buildButton()
 	local gi = gridButton:CreateTexture(nil, "ARTWORK")
 	gi:SetAllPoints()
 	gi:SetTexture(Theme.ICON_GRID)
-	gi:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	Theme.Edge(gridButton, 1, 0.82, 0.25, 0.9, 1, "OVERLAY")
+	Theme.StyleIcon(gi)
 	local ghl = gridButton:CreateTexture(nil, "HIGHLIGHT")
 	ghl:SetAllPoints()
-	ghl:SetColorTexture(1, 0.9, 0.5, 0.3)
+	local hr, hg, hb = Theme.RGBA("accent")
+	ghl:SetColorTexture(hr, hg, hb, 0.3)
 	gridButton:SetScript("OnClick", function()
 		if PK.BlessingGrid then
 			PK.BlessingGrid:Toggle()
@@ -790,7 +797,7 @@ local function buildButton()
 		if GameTooltip then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:AddLine(Theme.Color("gold", L["Blessing assignments"]))
-			GameTooltip:AddLine(L["Open the assignment grid (/ptk bless)."], 1, 1, 1)
+			GameTooltip:AddLine(L["Open the assignment grid (/ptk bless)."], Theme.RGBA("text"))
 			GameTooltip:Show()
 		end
 	end)

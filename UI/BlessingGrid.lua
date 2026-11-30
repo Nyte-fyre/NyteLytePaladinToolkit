@@ -129,24 +129,24 @@ local function makeCell(parent, row, class)
 	local cell = CreateFrame("Button", nil, parent)
 	cell:SetSize(CELL, CELL)
 	cell.row, cell.class = row, class
-	local bg = cell:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.45)
+	-- Shared well + icon look; hover lights the cell in the accent color.
+	Theme.StyleFrame(cell, { bg = "bgAlt" })
 	cell.icon = cell:CreateTexture(nil, "ARTWORK")
-	cell.icon:SetPoint("TOPLEFT", 2, -2)
-	cell.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-	cell.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	cell.icon:SetAllPoints()
+	Theme.StyleIcon(cell.icon)
 	local hl = cell:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
-	hl:SetColorTexture(1, 0.85, 0.4, 0.25)
-	-- Gold corner mark: this class has per-player exceptions on this row.
+	local hr, hg, hb = Theme.RGBA("accent")
+	hl:SetColorTexture(hr, hg, hb, 0.25)
+	-- Accent corner mark: this class has per-player exceptions on this row.
 	cell.mark = cell:CreateTexture(nil, "OVERLAY")
 	cell.mark:SetSize(7, 7)
 	cell.mark:SetPoint("TOPRIGHT", -1, -1)
-	cell.mark:SetColorTexture(1, 0.82, 0.25, 1)
+	cell.mark:SetColorTexture(Theme.RGBA("accent"))
 	cell.mark:Hide()
-	-- Red edge: this Aura is also assigned to another paladin.
-	cell.conflict = Theme.Edge(cell, 1, 0.25, 0.2, 1, 2, "OVERLAY")
+	-- Danger edge: this Aura is also assigned to another paladin.
+	local dr, dg, db = Theme.RGBA("danger")
+	cell.conflict = Theme.Edge(cell, dr, dg, db, 1, 2)
 	cell.conflict:Hide()
 	cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	cell:SetScript("OnClick", onCellClick)
@@ -157,18 +157,20 @@ local function makeCell(parent, row, class)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(Theme.Color("gold", (self.row.paladin and manager():NameOf(self.row.paladin) or "?") .. " -> "
 			.. (self.class and CLASS_NAMES[self.class] or L["Aura"])))
-		GameTooltip:AddLine(spellName(self.key), 1, 1, 1)
+		GameTooltip:AddLine(spellName(self.key), Theme.RGBA("text"))
 		for _, line in ipairs(self.exceptions or {}) do
-			GameTooltip:AddLine(line, 1, 0.82, 0.25)
+			GameTooltip:AddLine(line, Theme.RGBA("accentLight"))
 		end
 		if self.isConflict then
-			GameTooltip:AddLine(L["Another paladin is assigned this Aura too."], 1, 0.3, 0.2, true)
+			local r, g, b = Theme.RGBA("danger")
+			GameTooltip:AddLine(L["Another paladin is assigned this Aura too."], r, g, b, true)
 		end
 		if self.row.editable then
 			GameTooltip:AddLine(self.class and L["Click: next, Ctrl-click: previous, Shift-click: clear, right-click: player exceptions."]
 				or L["Click: next, Ctrl-click: previous, Shift-click: clear."], 0.7, 0.7, 0.7, true)
 		else
-			GameTooltip:AddLine(L["In a raid, only this paladin or the raid leader/assistants can change it."], 0.7, 0.7, 0.7, true)
+			local r, g, b = Theme.RGBA("dim")
+			GameTooltip:AddLine(L["In a raid, only this paladin or the raid leader/assistants can change it."], r, g, b, true)
 		end
 		GameTooltip:Show()
 	end)
@@ -181,6 +183,8 @@ local function makeCell(parent, row, class)
 end
 
 local function build()
+	-- Window inset from the shared style (NyteCore is ready by now).
+	LEFT = PK.NC.style.pad
 	local width = LEFT * 2 + NAME_WIDTH + (#B.CLASSES + 1) * (CELL + GAP) + 10
 	local height = -TOP + MAX_ROWS * (CELL + GAP) + 70
 	window = Theme.CreateWindow("NyteLytePaladinToolkitBlessingGrid", L["Blessing Assignments"], width, height,
@@ -197,20 +201,20 @@ local function build()
 			Theme.SetClassIcon(h, class)
 			h:SetPoint("TOPLEFT", x + 3, TOP + CELL)
 		else
-			h = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+			h = PK.Theme.Text(window, "", "small", "gold")
 			h:SetPoint("TOPLEFT", x, TOP + CELL - 8)
 			h:SetText(CLASS_NAMES[class]:sub(1, 3))
 		end
 		headers[#headers + 1] = h
 	end
-	local auraHeader = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	local auraHeader = PK.Theme.Text(window, "", "small", "gold")
 	auraHeader:SetPoint("TOPLEFT", LEFT + NAME_WIDTH + #B.CLASSES * (CELL + GAP) + 4, TOP + CELL - 8)
 	auraHeader:SetText(L["Aura"])
 
 	for r = 1, MAX_ROWS do
 		local y = TOP - (r - 1) * (CELL + GAP)
 		local row = { cells = {} }
-		row.name = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		row.name = PK.Theme.Text(window, "", nil, "text")
 		row.name:SetPoint("TOPLEFT", LEFT, y - 8)
 		row.name:SetWidth(NAME_WIDTH - 6)
 		row.name:SetJustifyH("LEFT")
@@ -226,7 +230,7 @@ local function build()
 		rows[r] = row
 	end
 
-	coverageText = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	coverageText = PK.Theme.Text(window, "", "small", "text")
 	coverageText:SetPoint("BOTTOMLEFT", 16, 46)
 	coverageText:SetPoint("BOTTOMRIGHT", -16, 46)
 	coverageText:SetJustifyH("LEFT")
@@ -252,7 +256,7 @@ local function build()
 	greater:SetScript("OnEnter", function(self)
 		if GameTooltip then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			GameTooltip:AddLine(L["Greater Blessings"], 1, 0.82, 0.25)
+			GameTooltip:AddLine(L["Greater Blessings"], Theme.RGBA("accent"))
 			GameTooltip:AddLine(L["In a party or raid, the buff button casts the Greater version (one cast covers the whole class) when you know it."],
 				1, 1, 1, true)
 			GameTooltip:Show()
@@ -264,7 +268,7 @@ local function build()
 		end
 	end)
 	Grid.greaterButton = greater
-	statusText = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	statusText = PK.Theme.Text(window, "", "small", "dim")
 	statusText:SetPoint("LEFT", greater, "RIGHT", 12, 0)
 	statusText:SetPoint("RIGHT", window, "RIGHT", -16, 0)
 	statusText:SetJustifyH("LEFT")
@@ -419,7 +423,7 @@ end
 local function buildPopup()
 	popup = Theme.CreateWindow("NyteLytePaladinToolkitExceptions", L["Exceptions"], 320, 200, Theme.ICON_GRID)
 	popup:SetFrameStrata("FULLSCREEN_DIALOG")
-	popup.empty = popup:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	popup.empty = PK.Theme.Text(popup, "", "small", "dim")
 	popup.empty:SetPoint("TOPLEFT", 16, -56)
 	popup.empty:SetText(L["Nobody of this class is in your group."])
 	for i = 1, POPUP_ROWS do
@@ -427,7 +431,7 @@ local function buildPopup()
 		f:SetSize(290, 26)
 		f:SetPoint("TOPLEFT", 16, -52 - (i - 1) * 28)
 		local r = { frame = f }
-		r.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		r.name = PK.Theme.Text(f, "", nil, "text")
 		r.name:SetPoint("LEFT", 0, 0)
 		r.name:SetWidth(120)
 		r.name:SetJustifyH("LEFT")
@@ -435,14 +439,11 @@ local function buildPopup()
 		r.cell = CreateFrame("Button", nil, f)
 		r.cell:SetSize(24, 24)
 		r.cell:SetPoint("LEFT", 124, 0)
-		local bg = r.cell:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetColorTexture(0, 0, 0, 0.45)
+		Theme.StyleFrame(r.cell, { bg = "bgAlt" })
 		r.cell.icon = r.cell:CreateTexture(nil, "ARTWORK")
-		r.cell.icon:SetPoint("TOPLEFT", 2, -2)
-		r.cell.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-		r.cell.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		r.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.cell.icon:SetAllPoints()
+		Theme.StyleIcon(r.cell.icon)
+		r.label = PK.Theme.Text(f, "", "small", "text")
 		r.label:SetPoint("LEFT", r.cell, "RIGHT", 6, 0)
 		r.cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		r.cell:SetScript("OnClick", function(_, mouseButton)

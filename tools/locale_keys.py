@@ -19,7 +19,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(ROOT, "Locales", "_template.lua")
-SKIP_DIRS = {"tests", "tools", "Locales", "private", "docs", "dist", ".git"}
+SKIP_DIRS = {"tests", "tools", "Locales", "private", "docs", "dist", ".git", "Libs"}
 KEY = re.compile(r'\bL\["((?:[^"\\]|\\.)*)"\]')
 
 # Translated at runtime with L[value]; the extractor can't see these.

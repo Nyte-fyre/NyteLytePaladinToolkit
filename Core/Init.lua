@@ -32,8 +32,10 @@ function PK.NewLocale(code)
 end
 local L = PK.L
 
--- Holy gold with a Holy Bolt icon (see UI/Theme.lua).
-local PREFIX = "|TInterface\\Icons\\Spell_Holy_HolyBolt:14:14|t |cffffd140"
+-- Chat prefix in the shared Nyte style: the addon name in the suite accent
+-- (NyteCore's accent, ff8a7dff; fixed here because chat can print before
+-- NyteCore is ready).
+local PREFIX = "|cff8a7dff"
 local MAX_ERRORS = 30
 local MAX_DEBUG = 300
 
@@ -259,7 +261,7 @@ SLASH_NYTELYTEPALADINTOOLKIT1 = "/ptk"
 SLASH_NYTELYTEPALADINTOOLKIT2 = "/paladintoolkit"
 SlashCmdList.NYTELYTEPALADINTOOLKIT = function(msg)
 	if PK.dormant then
-		PK:Print(L["this addon only runs on Paladins."])
+		PK:Print(PK.dormantMessage or L["this addon only runs on Paladins."])
 		return
 	end
 	local words, raw = {}, {}
@@ -308,8 +310,10 @@ local function isOtherClass()
 	return false, ok and class or nil
 end
 
-local function goDormant(class)
+-- message: what /ptk says while dormant (default: the Paladin-only note).
+local function goDormant(class, message)
 	PK.dormant = true
+	PK.dormantMessage = message
 	PK.playerClass = class
 	PK.isPaladin = false
 	eventFrame:UnregisterAllEvents()
@@ -371,6 +375,14 @@ PK:RegisterEvent("ADDON_LOADED", lifecycle, function(_, _, name)
 	PK:Fire("PK_DB_READY", db)
 end)
 
+-- NyteCore (embedded in Libs\NyteCore; the newest copy of any Nyte addon
+-- runs) holds its election at PLAYER_LOGIN. Nothing here may touch the
+-- NyteCore global directly: startup waits for NyteCoreReady and checks the
+-- API level this addon was written against.
+PK.NYTECORE_API_NEEDED = 1
+
+local startup
+
 PK:RegisterEvent("PLAYER_LOGIN", lifecycle, function()
 	-- Second check, in case the class wasn't known yet at ADDON_LOADED.
 	local other, otherClass = isOtherClass()
@@ -378,6 +390,28 @@ PK:RegisterEvent("PLAYER_LOGIN", lifecycle, function()
 		goDormant(otherClass)
 		return
 	end
+	if type(_G.NyteCoreReady) ~= "function" then
+		local msg = "NyteCore is missing from Libs\\NyteCore, so the addon can't start. Reinstall it from CurseForge."
+		PK:Print(msg)
+		goDormant(nil, msg)
+		return
+	end
+	_G.NyteCoreReady(function(NC)
+		local api = type(NC) == "table" and (NC.API or NC.version) or 0
+		if api < PK.NYTECORE_API_NEEDED then
+			local msg = string.format("needs NyteCore API %d or newer, but the running copy is API %s (build %s). "
+				.. "Update any Nyte addon to get a newer NyteCore.", PK.NYTECORE_API_NEEDED, tostring(api),
+				tostring(type(NC) == "table" and NC.BUILD or "?"))
+			PK:Print(msg)
+			goDormant(nil, msg)
+			return
+		end
+		PK.NC = NC
+		startup()
+	end)
+end)
+
+function startup()
 	local _, class = UnitClass("player")
 	PK.playerClass = class
 	PK.isPaladin = class == "PALADIN"
@@ -406,7 +440,7 @@ PK:RegisterEvent("PLAYER_LOGIN", lifecycle, function()
 			PK:Print(L["no saved settings were found, so defaults are in use. First time? Welcome, type /ptk to set up. If you had settings before, Forever's beta sometimes doesn't load them after a full restart: restore yours with /ptk import (paste a string from /ptk export)."])
 		end)
 	end
-end)
+end
 
 PK:RegisterEvent("PLAYER_LOGOUT", lifecycle, function()
 	if PK.db then

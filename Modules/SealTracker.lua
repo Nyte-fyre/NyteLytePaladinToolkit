@@ -56,21 +56,20 @@ local function build()
 	bar = CreateFrame("StatusBar", nil, container)
 	bar:SetPoint("LEFT", icon, "RIGHT", 4, 0)
 	bar:SetSize(BAR_WIDTH, 14)
-	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	bar:SetStatusBarColor(0.95, 0.75, 0.25)
+	-- Shared flat bar texture on a unit-style background with the 1 px border.
+	bar:SetStatusBarTexture(PK.NC:BarTexture())
+	bar:SetStatusBarColor(PK.Theme.RGBA("holy"))
 	bar:SetMinMaxValues(0, 1)
-	local bg = bar:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.5)
+	PK.Theme.StyleFrame(bar, { bg = "unitBg" })
 
-	nameText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	nameText = PK.Theme.Text(bar, "", "small", "text")
 	nameText:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 2)
-	timeText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	timeText = PK.Theme.Text(bar, "", "small", "text")
 	timeText:SetPoint("RIGHT", bar, "RIGHT", -3, 0)
 
 	echoIcon = Frames:AcquireIcon(container, 24)
 	echoIcon:SetPoint("LEFT", bar, "RIGHT", 6, 0)
-	echoLabel = echoIcon:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	echoLabel = PK.Theme.Text(echoIcon, "", "small", "gold")
 	echoLabel:SetPoint("BOTTOM", echoIcon, "TOP", 0, 1)
 	echoLabel:SetText(L["Echo"])
 	echoIcon:Hide()
@@ -79,7 +78,7 @@ local function build()
 	-- "Mana" (low mana; its alpha comes straight from the game, see HolySeals).
 	adviceIcon = Frames:AcquireIcon(container, 24)
 	adviceIcon:SetPoint("LEFT", bar, "RIGHT", 6, 0)
-	adviceLabel = adviceIcon:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	adviceLabel = PK.Theme.Text(adviceIcon, "", "small", "gold")
 	adviceLabel:SetPoint("BOTTOM", adviceIcon, "TOP", 0, 1)
 	adviceIcon:Hide()
 	if adviceIcon.CreateAnimationGroup then
@@ -127,9 +126,9 @@ local function overlay(f)
 		f.overlay = CreateFrame("Frame", nil, f)
 		f.overlay:SetAllPoints()
 		f.overlay:SetFrameLevel((f.cooldown:GetFrameLevel() or 1) + 2)
-		f.stackText = f.overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+		f.stackText = PK.Theme.Text(f.overlay, "", 16, "text", "OVERLAY", "OUTLINE")
 		f.stackText:SetPoint("CENTER", 0, 1)
-		f.timeText = f.overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+		f.timeText = PK.Theme.Text(f.overlay, "", "small", "text", "OVERLAY", "OUTLINE")
 		f.timeText:SetPoint("TOP", f, "BOTTOM", 0, -1)
 		f.text:SetText("")
 	end
@@ -142,9 +141,9 @@ local function showStacks(f, aura, source, max)
 	local n = (aura.stacks and aura.stacks > 0) and aura.stacks or 1
 	f.stackText:SetText(n .. ((source == "predicted" or source == "snapshot") and "*" or ""))
 	if max and n >= max then
-		f.stackText:SetTextColor(1, 0.82, 0.1)
+		f.stackText:SetTextColor(PK.Theme.RGBA("holy"))
 	else
-		f.stackText:SetTextColor(1, 1, 1)
+		f.stackText:SetTextColor(PK.Theme.RGBA("text"))
 	end
 end
 
@@ -174,7 +173,8 @@ local function stackLook(f, stacks, borderAt, glowAt)
 	stacks = stacks or 1
 	local glow = glowAt and stacks >= glowAt
 	if not f.stackBorder then
-		f.stackBorder = PK.Theme.Edge(f, 1, 0.82, 0.1, 1, 2, "OVERLAY")
+		local r, g, b = PK.Theme.RGBA("holy")
+		f.stackBorder = PK.Theme.Edge(f, r, g, b, 1, 2)
 	end
 	if borderAt and stacks >= borderAt and not glow then
 		f.stackBorder:Show()
@@ -309,7 +309,7 @@ function M:UpdateWarning(remaining)
 	local warn = PK.Compat.InCombat() and (s.warnSeconds or 0) > 0 and remaining ~= nil
 		and remaining ~= math.huge and remaining <= s.warnSeconds
 	if warn then
-		bar:SetStatusBarColor(1, 0.25, 0.2)
+		bar:SetStatusBarColor(PK.Theme.RGBA("danger"))
 		if icon.warnPulse and not icon.warnPulse:IsPlaying() then
 			icon.warnPulse:Play()
 		end
@@ -319,7 +319,7 @@ function M:UpdateWarning(remaining)
 			PK.Sounds:Play("seal")
 		end
 	else
-		bar:SetStatusBarColor(0.95, 0.75, 0.25)
+		bar:SetStatusBarColor(PK.Theme.RGBA("holy"))
 		if icon.warnPulse then
 			icon.warnPulse:Stop()
 			icon:SetAlpha(1)
@@ -370,7 +370,7 @@ function M:Render()
 	if seal then
 		icon.icon:SetTexture(seal.icon or 134400)
 		icon:SetState("ready")
-		nameText:SetText(seal.name .. (source == "predicted" and " |cff909090*|r" or ""))
+		nameText:SetText(seal.name .. (source == "predicted" and (" " .. PK.Theme.Color("dim", "*")) or ""))
 		self:UpdateTimer()
 	else
 		local r = PK.SpellRegistry:Get(holy and (PK.SpellRegistry:IsKnown("SEAL_WISDOM") and "SEAL_WISDOM"
@@ -380,10 +380,10 @@ function M:Render()
 		-- there). Holy relies on the Light / Mana reminders instead.
 		if PK.Compat.InCombat() and not holy then
 			icon:SetState("missing")
-			nameText:SetText("|cffff4040" .. L["No Seal"] .. "|r")
+			nameText:SetText(PK.Theme.Color("alarm", L["No Seal"]))
 		else
 			icon:SetState("unusable")
-			nameText:SetText("|cff909090" .. L["No Seal"] .. "|r")
+			nameText:SetText(PK.Theme.Color("dim", L["No Seal"]))
 		end
 		bar:SetValue(0)
 		timeText:SetText("")

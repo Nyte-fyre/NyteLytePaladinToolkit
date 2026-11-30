@@ -149,11 +149,7 @@ local function header(parent, text, y, x, width)
 end
 
 local function button(parent, text, width, onClick)
-	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	b:SetSize(width, 24)
-	b:SetText(text)
-	b:SetScript("OnClick", onClick)
-	return b
+	return PK.Theme.Button(parent, text, width, onClick)
 end
 
 local function exportProfile()
@@ -210,9 +206,8 @@ local function Build()
 	content:SetSize(600, 1230)
 	scroll:SetScrollChild(content)
 
-	PK.Theme.AddGlow(content, 80)
 	local title = PK.Theme.Title(content, PK.displayName, 16, -12)
-	local version = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	local version = PK.Theme.Text(content, "", "small", "dim")
 	version:SetPoint("LEFT", title, "RIGHT", 8, 0)
 	version:SetText("v" .. PK.version)
 
@@ -225,7 +220,7 @@ local function Build()
 		b:SetPoint("TOPLEFT", 16 + (i - 1) * 116, -72)
 		modeButtons[mode] = b
 	end
-	statusText = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	statusText = PK.Theme.Text(content, "", "small", "text")
 	statusText:SetPoint("TOPLEFT", 16, -102)
 	statusText:SetWidth(580)
 	statusText:SetJustifyH("LEFT")
@@ -233,14 +228,14 @@ local function Build()
 	-- Module matrix
 	header(content, L["Modules per spec"], -132, 16, 590)
 	for i, spec in ipairs(SPECS) do
-		local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		local fs = PK.Theme.Text(content, "", "small", "text")
 		fs:SetPoint("TOPLEFT", 300 + (i - 1) * 90, -152)
 		fs:SetWidth(80)
 		fs:SetText(SP.LABELS[spec])
 	end
 	for row, module in ipairs(Presets.MODULES) do
 		local y = -170 - (row - 1) * 28
-		local label = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		local label = PK.Theme.Text(content, "", nil, "text")
 		label:SetPoint("TOPLEFT", 24, y - 6)
 		label.module = module
 		checkboxes[module] = { label = label }
@@ -273,7 +268,7 @@ local function Build()
 		local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
 		cb:SetPoint("TOPLEFT", optX - 4, framesY - 16 - (i - 1) * 22)
 		cb:SetSize(24, 24)
-		local label = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		local label = PK.Theme.Text(content, "", "small", "text")
 		label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
 		label:SetText(opt[1])
 		cb:SetScript("OnClick", function(self)
@@ -282,7 +277,7 @@ local function Build()
 		end)
 		optionBoxes[i] = cb
 	end
-	local cdNote = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	local cdNote = PK.Theme.Text(content, "", "small", "dim")
 	cdNote:SetPoint("TOPLEFT", 16, framesY - 64 - 146)
 	cdNote:SetWidth(310)
 	cdNote:SetJustifyH("LEFT")
@@ -293,14 +288,14 @@ local function Build()
 	scaleHeader = header(content, L["Frame size"], sizeY)
 	for row, module in ipairs(Presets.MODULES) do
 		local y = sizeY - 22 - (row - 1) * 28
-		local label = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		local label = PK.Theme.Text(content, "", "small", "text")
 		label:SetPoint("TOPLEFT", 24, y - 6)
 		label:SetText(Presets.SHORT_LABELS[module] or module)
 		local minus = button(content, "-", 26, function()
 			PK.Frames:NudgeScale(module, IsShiftKeyDown and IsShiftKeyDown() and -5 or -1)
 		end)
 		minus:SetPoint("TOPLEFT", 170, y)
-		local value = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		local value = PK.Theme.Text(content, "", nil, "text")
 		value:SetPoint("LEFT", minus, "RIGHT", 4, 0)
 		value:SetWidth(48)
 		local plus = button(content, "+", 26, function()
@@ -309,7 +304,7 @@ local function Build()
 		plus:SetPoint("LEFT", value, "RIGHT", 4, 0)
 		scaleRows[module] = value
 	end
-	local sizeNote = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	local sizeNote = PK.Theme.Text(content, "", "small", "dim")
 	sizeNote:SetPoint("TOPLEFT", 16, sizeY - 22 - #Presets.MODULES * 28 - 4)
 	sizeNote:SetWidth(310)
 	sizeNote:SetJustifyH("LEFT")
@@ -320,7 +315,7 @@ local function Build()
 	header(content, L["Sounds"], soundY)
 	for row, ev in ipairs(PK.Sounds.EVENTS) do
 		local y = soundY - 22 - (row - 1) * 28
-		local label = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		local label = PK.Theme.Text(content, "", "small", "text")
 		label:SetPoint("TOPLEFT", 24, y - 6)
 		label:SetWidth(130)
 		label:SetJustifyH("LEFT")
@@ -338,7 +333,7 @@ local function Build()
 		end)
 		test:SetPoint("LEFT", pick, "RIGHT", 4, 0)
 	end
-	local soundNote = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	local soundNote = PK.Theme.Text(content, "", "small", "dim")
 	soundNote:SetPoint("TOPLEFT", 16, soundY - 22 - #PK.Sounds.EVENTS * 28 - 4)
 	soundNote:SetWidth(310)
 	soundNote:SetJustifyH("LEFT")
@@ -348,7 +343,7 @@ local function Build()
 	-- Profile
 	local profileY = framesY - 64
 	header(content, L["Profile"], profileY)
-	profileText = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	profileText = PK.Theme.Text(content, "", "small", "text")
 	profileText:SetPoint("TOPLEFT", 16, profileY - 20)
 	local export = button(content, L["Export"], 100, exportProfile)
 	export:SetPoint("TOPLEFT", 16, profileY - 40)
@@ -360,7 +355,7 @@ local function Build()
 		end
 	end)
 	resetProfile:SetPoint("TOPLEFT", export, "BOTTOMLEFT", 0, -6)
-	local note = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	local note = PK.Theme.Text(content, "", "small", "dim")
 	note:SetPoint("TOPLEFT", 16, profileY - 104)
 	note:SetWidth(310)
 	note:SetJustifyH("LEFT")
@@ -377,20 +372,12 @@ function S:Refresh()
 	end
 	local d = SP:GetDecision()
 	local mode = PK.profile.specMode
+	-- The active mode uses the shared "selected" button state.
 	for m, b in pairs(modeButtons) do
-		local fs = b:GetFontString()
-		if m == mode then
-			b:LockHighlight()
-			b:SetText(PK.Theme.InlineIcon(PK.Theme.ICON, 12) .. " " .. SP.LABELS[m])
-			if fs then
-				fs:SetTextColor(1, 1, 1)
-			end
-		else
-			b:UnlockHighlight()
-			b:SetText(SP.LABELS[m])
-			if fs then
-				fs:SetTextColor(0.75, 0.68, 0.55)
-			end
+		b.nyteSelected = m == mode
+		b:SetText(m == mode and (PK.Theme.InlineIcon(PK.Theme.ICON, 12) .. " " .. SP.LABELS[m]) or SP.LABELS[m])
+		if b.NyteRefresh then
+			b:NyteRefresh()
 		end
 	end
 	if d then
@@ -402,7 +389,7 @@ function S:Refresh()
 	for _, module in ipairs(Presets.MODULES) do
 		local row = checkboxes[module]
 		local built = PK.modules[module] ~= nil
-		row.label:SetText((Presets.MODULE_LABELS[module] or module) .. (built and "" or " |cff808080" .. L["(coming soon)"] .. "|r"))
+		row.label:SetText((Presets.MODULE_LABELS[module] or module) .. (built and "" or (" " .. PK.Theme.Color("dim", L["(coming soon)"]))))
 		for _, spec in ipairs(SPECS) do
 			row[spec]:SetChecked(PK.Config:IsModuleEnabled(module, spec))
 		end

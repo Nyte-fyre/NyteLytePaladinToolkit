@@ -6,3 +6,5 @@ Thumbs.db
 dist/
 private/
 CLAUDE.md
+# NyteCore is pulled in at build time (.pkgmeta externals); locally a junction to ../NyteCore.
+Libs/NyteCore

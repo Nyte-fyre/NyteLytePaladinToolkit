@@ -1,7 +1,7 @@
 std = "lua51"
 max_line_length = 140
 codes = true
-exclude_files = { "tests/mocks.lua" }
+exclude_files = { "tests/mocks.lua", "Libs/**" }
 ignore = {
 	"212/self", -- unused self in methods
 }
@@ -17,6 +17,8 @@ read_globals = {
 	-- Lua extensions provided by WoW
 	"date", "time", "debugstack", "geterrorhandler", "seterrorhandler", "tinsert", "wipe", "issecretvalue",
 	"unpack",
+	-- the embedded NyteCore (read only through NyteCoreReady)
+	"NyteCoreReady",
 	-- namespaces
 	"C_AddOns", "C_ChatInfo", "C_ClassTalents", "C_Spell", "C_SpellBook", "C_Timer", "C_Traits", "C_UnitAuras",
 	"Enum", "Settings",

@@ -1,9 +1,15 @@
 local _, PK = ...
 
--- The addon's "Holy" look: classic WoW gold-bordered dialogs, warm gold and
--- parchment-light text, and holy spell icons. Only Blizzard's own built-in
--- textures are used, so there's nothing to ship. Every window and header
--- goes through here so the look stays consistent and is changed in one place.
+-- The addon's look, now the shared Nyte UI style: every color, font, border
+-- and button comes from NyteCore (PK.NC, set at startup through
+-- NyteCoreReady). This file only adapts the Toolkit's older calls to the
+-- NyteCore helpers, so callers keep working while the look matches the
+-- other Nyte addons: flat dark chrome, 1 px pixel-snapped borders, the
+-- purple suite accent, Friz 11 with a drop shadow. Gold is kept only as a
+-- Paladin flavour color (Theme "holy": glows and max-stack highlights).
+--
+-- Everything here runs after NyteCore is ready (all UI is built at or after
+-- PK_READY). Theme.Color also works before that, for early chat messages.
 
 local Theme = {}
 PK.Theme = Theme
@@ -12,25 +18,94 @@ Theme.ICON = "Interface\\Icons\\Spell_Holy_HolyBolt"
 Theme.ICON_BLESSING = "Interface\\Icons\\Spell_Holy_FistOfJustice"
 Theme.ICON_SEAL = "Interface\\Icons\\Spell_Holy_RighteousnessAura"
 Theme.ICON_GRID = "Interface\\Icons\\Spell_Holy_GreaterBlessingofKings"
-Theme.WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- r, g, b[, a]
-Theme.colors = {
-	gold = { 1, 0.82, 0.25 },
-	light = { 1, 0.95, 0.75 }, -- parchment / holy light
-	text = { 0.96, 0.92, 0.82 },
-	dim = { 0.62, 0.56, 0.44 },
-	alarm = { 1, 0.27, 0.2 },
-	bg = { 0.07, 0.05, 0.02, 0.94 },
-	mover = { 1, 0.82, 0.25, 0.35 },
+local function NC()
+	return PK.NC
+end
+
+-- Toolkit color names -> NyteCore style tokens. "gold" used to be the
+-- chrome accent; it now follows the suite accent. "holy" is the Paladin gold.
+local TOKEN = {
+	gold = "accent",
+	light = "text",
+	text = "text",
+	dim = "textDim",
+	alarm = "danger",
+	ok = "ok",
+	holy = "gold",
+	accent = "accent",
+	accentLight = "accentLight",
+	danger = "danger",
+	textDim = "textDim",
 }
-Theme.hex = {
-	gold = "ffffd140",
-	light = "fffff2bf",
-	dim = "ff9e8f70",
-	alarm = "ffff4533",
-	ok = "ff9be070",
+Theme.TOKEN = TOKEN
+
+-- Same values as NyteCore's tokens, for the few chat lines printed before
+-- NyteCore is ready (it holds its election at PLAYER_LOGIN).
+local EARLY_HEX = {
+	accent = "ff8a7dff", text = "ffffffff", textDim = "ff888888", danger = "ffff4533",
+	ok = "ff9be070", gold = "ffffd140", accentLight = "ffbfadff",
 }
+
+-- r, g, b, a of a Toolkit or NyteCore color name.
+function Theme.RGBA(name)
+	local nc = NC()
+	local c = nc and nc.style.colors[TOKEN[name] or name]
+	if c then
+		return c[1], c[2], c[3], c[4] or 1
+	end
+	return 1, 1, 1, 1
+end
+
+local function hexOf(name)
+	local token = TOKEN[name] or name
+	local nc = NC()
+	local c = nc and nc.style.colors[token]
+	if c then
+		return string.format("ff%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5),
+			math.floor(c[3] * 255 + 0.5))
+	end
+	return EARLY_HEX[token] or EARLY_HEX.text
+end
+
+-- Wraps text in a style color: Theme.Color("dim", "(no addon)").
+function Theme.Color(name, text)
+	return "|c" .. hexOf(name) .. tostring(text) .. "|r"
+end
+
+-- Inline icon for chat and font strings.
+function Theme.InlineIcon(path, size)
+	return "|T" .. (path or Theme.ICON) .. ":" .. (size or 14) .. ":" .. (size or 14) .. "|t"
+end
+
+-- Shared font on a FontString. size: number or "title" / "section" /
+-- "small"; color: Toolkit or NyteCore color name; outline e.g. "OUTLINE"
+-- (NyteCore keeps outlines for small overlay numbers only).
+function Theme.Font(fs, size, color, outline)
+	local nc = NC()
+	if nc then
+		nc:StyleFont(fs, size, TOKEN[color] or color, outline)
+	end
+	return fs
+end
+
+-- New FontString in the shared font.
+function Theme.Text(parent, text, size, color, layer, outline)
+	local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+	Theme.Font(fs, size, color, outline)
+	fs:SetText(text or "")
+	return fs
+end
+
+-- Standard icon trim (and a 1 px black inset border on the icon's own
+-- holder frame, unless noInset).
+function Theme.StyleIcon(tex, noInset)
+	local nc = NC()
+	if nc then
+		nc:StyleIcon(tex, { noInset = noInset })
+	end
+	return tex
+end
 
 -- Shows a class icon on a texture. The old character-create sheet
 -- (UI-CharacterCreate-Classes + CLASS_ICON_TCOORDS) doesn't line up on
@@ -49,106 +124,64 @@ function Theme.SetClassIcon(tex, class)
 		end
 	end
 	tex:SetTexture("Interface\\Icons\\ClassIcon_" .. class:sub(1, 1) .. class:sub(2):lower())
-	tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	Theme.StyleIcon(tex, true)
 	return true
 end
 
-function Theme.Color(name, text)
-	return "|c" .. (Theme.hex[name] or Theme.hex.light) .. text .. "|r"
-end
-
--- Inline icon for chat and font strings.
-function Theme.InlineIcon(path, size)
-	return "|T" .. (path or Theme.ICON) .. ":" .. (size or 14) .. ":" .. (size or 14) .. "|t"
-end
-
-Theme.BACKDROP = {
-	bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-	edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
-	tile = true,
-	tileSize = 32,
-	edgeSize = 24,
-	insets = { left = 6, right = 6, top = 6, bottom = 6 },
-}
-
-Theme.BACKDROP_THIN = {
-	bgFile = "Interface\\Buttons\\WHITE8X8",
-	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-	tile = false,
-	edgeSize = 12,
-	insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
-
--- Gold-bordered dark background on a BackdropTemplate frame.
-function Theme.ApplyBackdrop(frame, thin)
-	if not frame.SetBackdrop then
-		return
+-- Class color as r, g, b (NyteCore: respects CUSTOM_CLASS_COLORS).
+function Theme.ClassColor(class)
+	local nc = NC()
+	if nc then
+		return nc:ClassColor(class)
 	end
-	frame:SetBackdrop(thin and Theme.BACKDROP_THIN or Theme.BACKDROP)
-	local bg = Theme.colors.bg
-	if thin then
-		frame:SetBackdropColor(bg[1], bg[2], bg[3], 0.85)
-	else
-		frame:SetBackdropColor(1, 1, 1, 1)
-	end
-	local g = Theme.colors.gold
-	frame:SetBackdropBorderColor(g[1], g[2], g[3], 1)
+	return 1, 1, 1
 end
 
--- A soft vertical wash of gold light at the top of a frame.
-function Theme.AddGlow(frame, height)
-	local tex = frame:CreateTexture(nil, "BORDER")
-	tex:SetTexture(Theme.WHITE)
-	tex:SetPoint("TOPLEFT", 7, -7)
-	tex:SetPoint("TOPRIGHT", -7, -7)
-	tex:SetHeight(height or 60)
-	local ok = pcall(function()
-		tex:SetGradient("VERTICAL", CreateColor(1, 0.85, 0.4, 0), CreateColor(1, 0.85, 0.4, 0.18))
-	end)
-	if not ok then
-		tex:SetVertexColor(1, 0.85, 0.4, 0.08)
+-- Flat background + pixel border (NyteCore StyleFrame). opts as NyteCore:
+-- { bg = color or false, border = color or false, borderSize, alpha }.
+function Theme.StyleFrame(frame, opts)
+	local nc = NC()
+	if nc and frame then
+		if opts then
+			local o = {}
+			for k, v in pairs(opts) do
+				o[k] = (type(v) == "string" and TOKEN[v]) or v
+			end
+			opts = o
+		end
+		nc:StyleFrame(frame, opts)
 	end
-	return tex
+	return frame
 end
 
--- Section header: gold text with a thin gold rule under it.
+-- Section header: accent text with the shared 1 px accent rule.
+-- Returns the FontString and the rule texture.
 function Theme.Header(parent, text, x, y, width)
-	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	fs:SetPoint("TOPLEFT", x, y)
-	fs:SetText(text)
-	local g = Theme.colors.gold
-	fs:SetTextColor(g[1], g[2], g[3])
-	local rule = parent:CreateTexture(nil, "ARTWORK")
-	rule:SetTexture(Theme.WHITE)
-	rule:SetVertexColor(g[1], g[2], g[3], 0.35)
-	rule:SetHeight(1)
-	rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
-	rule:SetWidth(width or 260)
-	return fs, rule
+	local nc = NC()
+	local h = nc:CreateHeader(parent, text, width or 260)
+	h:SetPoint("TOPLEFT", x, y)
+	return h.text, h.rule
 end
 
--- Title row: holy icon + large gold title.
+-- Title row: a small icon and the window title.
 function Theme.Title(parent, text, x, y, icon)
-	local tex = parent:CreateTexture(nil, "ARTWORK")
-	tex:SetSize(28, 28)
-	tex:SetPoint("TOPLEFT", x, y)
+	local holder = CreateFrame("Frame", nil, parent)
+	holder:SetSize(22, 22)
+	holder:SetPoint("TOPLEFT", x, y)
+	local tex = holder:CreateTexture(nil, "ARTWORK")
+	tex:SetAllPoints()
 	tex:SetTexture(icon or Theme.ICON)
-	tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	fs:SetPoint("LEFT", tex, "RIGHT", 8, 0)
-	fs:SetText(text)
-	local g = Theme.colors.gold
-	fs:SetTextColor(g[1], g[2], g[3])
+	Theme.StyleIcon(tex)
+	local fs = Theme.Text(parent, text, "title", "text")
+	fs:SetPoint("LEFT", holder, "RIGHT", 8, 0)
 	return fs, tex
 end
 
--- A movable, Esc-closable window in the Holy style, with a close button.
+-- A movable, Esc-closable window in the shared style, with a close button.
 -- `name` must be a unique global frame name (needed for Esc to close it).
 function Theme.CreateWindow(name, title, width, height, icon)
-	local ok, f = pcall(CreateFrame, "Frame", name, UIParent, "BackdropTemplate")
-	if not ok then
-		f = CreateFrame("Frame", name, UIParent)
-	end
+	local nc = NC()
+	local f = CreateFrame("Frame", name, UIParent)
 	f:SetSize(width, height)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
@@ -158,14 +191,14 @@ function Theme.CreateWindow(name, title, width, height, icon)
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	Theme.ApplyBackdrop(f)
-	Theme.AddGlow(f, 70)
-	f.titleText, f.titleIcon = Theme.Title(f, title or PK.displayName, 16, -14, icon)
-	local okClose, close = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
-	if okClose and close then
-		close:SetPoint("TOPRIGHT", -4, -4)
-		f.closeButton = close
-	end
+	nc:StyleFrame(f)
+	local pad = nc.style.pad
+	f.titleText, f.titleIcon = Theme.Title(f, title or PK.displayName, pad, -12, icon)
+	local close = nc:CreateButton(f, "X", function()
+		f:Hide()
+	end, nc.style.buttonHeight)
+	close:SetPoint("TOPRIGHT", -8, -8)
+	f.closeButton = close
 	if name then
 		tinsert(UISpecialFrames, name)
 	end
@@ -173,81 +206,38 @@ function Theme.CreateWindow(name, title, width, height, icon)
 	return f
 end
 
--- A crisp 1px (or `size`) edge around a frame, drawn with four textures.
--- Returns a small object with SetVertexColor/Show/Hide so it can stand in
--- for a border texture. (Blizzard's action-button border is a big glow
--- ring; squeezed onto an icon it shows as a box inside the icon.)
+-- A pixel-exact border (or `size` px) around a frame, as an object with
+-- SetVertexColor/Show/Hide so it can stand in for a border texture. Drawn
+-- by NyteCore's StyleFrame on a child frame laid over `frame`, so a frame
+-- can have several (e.g. an icon's dark edge and its red "missing" edge).
 function Theme.Edge(frame, r, g, b, a, size, layer)
-	size = size or 1
-	local edge = { lines = {} }
-	local spec = {
-		{ "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-		{ "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false },
-	}
-	-- A 1-unit line can be thinner than one screen pixel at small UI scales,
-	-- and the game then drops some sides of the border. Keep each line at
-	-- least one real pixel thick and don't let it snap away.
-	local function thickness()
-		if PixelUtil and PixelUtil.GetNearestPixelSize and frame.GetEffectiveScale then
-			local ok, v = pcall(PixelUtil.GetNearestPixelSize, size, frame:GetEffectiveScale(), 1)
-			if ok and type(v) == "number" and v > 0 then
-				return v
-			end
-		end
-		return size
+	local holder = CreateFrame("Frame", nil, frame)
+	holder:SetAllPoints()
+	if holder.SetFrameLevel and frame.GetFrameLevel then
+		holder:SetFrameLevel((frame:GetFrameLevel() or 0) + 3)
 	end
-	for _, s in ipairs(spec) do
-		local t = frame:CreateTexture(nil, layer or "OVERLAY")
-		t:SetTexture(Theme.WHITE)
-		if t.SetSnapToPixelGrid then
-			t:SetSnapToPixelGrid(false)
-			t:SetTexelSnappingBias(0)
-		end
-		t:SetPoint(s[1])
-		t:SetPoint(s[2])
-		t.horizontal = s[3]
-		edge.lines[#edge.lines + 1] = t
-	end
-	-- Re-measured whenever the frame is resized or rescaled.
-	function edge:UpdateThickness()
-		local px = thickness()
-		for _, t in ipairs(self.lines) do
-			if t.horizontal then
-				t:SetHeight(px)
-			else
-				t:SetWidth(px)
-			end
-		end
-	end
-	edge:UpdateThickness()
-	if frame.HookScript then
-		local function update()
-			edge:UpdateThickness()
-		end
-		pcall(frame.HookScript, frame, "OnSizeChanged", update)
-		pcall(frame.HookScript, frame, "OnShow", update)
-	end
+	local nc = NC()
+	nc:StyleFrame(holder, { bg = false, border = { r or 1, g or 1, b or 1, a or 1 }, borderSize = size or 1,
+		layer = layer })
+	local edge = { holder = holder }
 	function edge:SetVertexColor(cr, cg, cb, ca)
-		for _, t in ipairs(self.lines) do
-			t:SetVertexColor(cr, cg, cb, ca or 1)
-		end
+		nc:SetBorderColor(holder, cr, cg, cb, ca or 1)
 	end
 	function edge:Show()
-		for _, t in ipairs(self.lines) do
-			t:Show()
-		end
+		holder:Show()
 	end
 	function edge:Hide()
-		for _, t in ipairs(self.lines) do
-			t:Hide()
-		end
+		holder:Hide()
 	end
-	edge:SetVertexColor(r or 1, g or 0.82, b or 0.25, a or 1)
+	function edge:SetShown(on)
+		holder:SetShown(on)
+	end
 	return edge
 end
 
 -- The game's rotating gold "spell is ready" border on any frame. Uses the
--- client's own spell-alert glow when it has one, else a pulsing gold edge.
+-- client's own spell-alert glow when it has one, else a pulsing edge in the
+-- Paladin gold.
 function Theme.SetGlow(frame, on)
 	on = on and true or false
 	if frame.glowOn == on then
@@ -263,16 +253,17 @@ function Theme.SetGlow(frame, on)
 		done = pcall(on and _G.ActionButton_ShowOverlayGlow or _G.ActionButton_HideOverlayGlow, frame)
 	end
 	if not frame.glowEdge then
-		frame.glowEdge = Theme.Edge(frame, 1, 0.82, 0.1, 1, 3, "OVERLAY")
+		local r, g, b = Theme.RGBA("holy")
+		frame.glowEdge = Theme.Edge(frame, r, g, b, 1, 3)
 		frame.glowEdge:Hide()
 		if frame.CreateAnimationGroup then
 			local ag = frame:CreateAnimationGroup()
 			if ag then
 				ag:SetLooping("BOUNCE")
-				local a = ag:CreateAnimation("Alpha")
-				a:SetFromAlpha(1)
-				a:SetToAlpha(0.45)
-				a:SetDuration(0.4)
+				local fade = ag:CreateAnimation("Alpha")
+				fade:SetFromAlpha(1)
+				fade:SetToAlpha(0.45)
+				fade:SetDuration(0.4)
 				frame.glowPulse = ag
 			end
 		end
@@ -293,11 +284,11 @@ function Theme.SetGlow(frame, on)
 	end
 end
 
--- Gold-tinted panel button.
+-- Shared button (flat face, hover / pressed / disabled states). Keeps the
+-- old (parent, text, width, onClick) order; :SetText works as before.
 function Theme.Button(parent, text, width, onClick)
-	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	b:SetSize(width, 24)
-	b:SetText(text)
-	b:SetScript("OnClick", onClick)
+	local nc = NC()
+	local b = nc:CreateButton(parent, text, onClick, width)
+	b.SetText = b.SetLabel
 	return b
 end

@@ -158,7 +158,8 @@ local function makeArrangeable(icon)
 	if not icon.pickGlow then
 		icon.pickGlow = icon:CreateTexture(nil, "OVERLAY")
 		icon.pickGlow:SetAllPoints()
-		icon.pickGlow:SetColorTexture(1, 0.85, 0.3, 0.45)
+		local r, g, b = PK.Theme.RGBA("accent")
+		icon.pickGlow:SetColorTexture(r, g, b, 0.45)
 		icon.pickGlow:SetBlendMode("ADD")
 	end
 	icon.pickGlow:SetShown(picked ~= nil and picked == icon.listIndex)
@@ -180,7 +181,8 @@ local function makeArrangeable(icon)
 			GameTooltip:SetText(PK.displayName)
 			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Right-click cancels."]
 				or L["Click to pick up this icon, then click where it should go."], 1, 1, 1, true)
-			GameTooltip:AddLine(L["Drag to move the whole bar."], 0.7, 0.7, 0.7, true)
+			local r, g, b = PK.Theme.RGBA("dim")
+			GameTooltip:AddLine(L["Drag to move the whole bar."], r, g, b, true)
 			GameTooltip:Show()
 		end
 	end)
@@ -327,7 +329,7 @@ end
 
 local function entryLabel(entry)
 	local base, groupOnly = splitEntry(entry)
-	local suffix = groupOnly and " |cff80c0ff" .. L["(group only)"] .. "|r" or ""
+	local suffix = groupOnly and (" " .. PK.Theme.Color("accentLight", L["(group only)"])) or ""
 	local custom = base:match("^name:(.+)$")
 	if custom then
 		return custom .. suffix
@@ -414,7 +416,7 @@ PK:RegisterCommand("cd", function(args, raw)
 		for i, e in ipairs(list) do
 			local spell = resolveEntry(e)
 			names[#names + 1] = i .. ". " .. entryLabel(e)
-				.. ((spell and spell.known) and "" or " |cff808080" .. L["(not learned)"] .. "|r")
+				.. ((spell and spell.known) and "" or (" " .. PK.Theme.Color("dim", L["(not learned)"])))
 		end
 		PK:Print(L["%s cooldowns: %s"]:format(PK.SpecProfile.LABELS[spec], #names > 0 and table.concat(names, ", ") or L["none"]))
 		PK:Print(L["change with /ptk cd add <spell>, remove <spell>, move <spell> <position|first|last>, group <spell> (toggle group-only), reset"])
