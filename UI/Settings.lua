@@ -279,7 +279,12 @@ local function Build(parent)
 		PK.Frames:ResetPositions()
 	end, 150)
 	reset:SetPoint("LEFT", lockButton, "RIGHT", st.gap, 0)
+	local movers = NC:CreateButton(parent, L["Movers tab"], function()
+		NC:OpenSettings("movers")
+	end, 120)
+	movers:SetPoint("LEFT", reset, "RIGHT", st.gap, 0)
 	y = y - st.buttonHeight - st.gap
+	note(L["Unlocking shows every Nyte addon's frames. Positions and sizes are saved per spec; Reset layout resets this addon's frames for the current spec."])
 
 	-- Frame sizes for the active spec (saved per spec, like positions).
 	scaleHeader = section(L["Frame size"])
@@ -381,7 +386,7 @@ local function refreshPage()
 		label:SetText((Presets.MODULE_LABELS[module] or module)
 			.. (built and "" or (" " .. PK.Theme.Color("dim", L["(coming soon)"]))))
 	end
-	lockButton:SetLabel(PK.profile.locked and L["Unlock frames"] or L["Lock frames"])
+	lockButton:SetLabel(PK.Frames:IsLocked() and L["Unlock frames"] or L["Lock frames"])
 	if scaleHeader and scaleHeader.text and d then
 		scaleHeader.text:SetText(L["Frame size (%s)"]:format(SP.LABELS[d.spec]))
 	end

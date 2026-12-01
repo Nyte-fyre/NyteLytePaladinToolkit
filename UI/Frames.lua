@@ -1,9 +1,10 @@
 local _, PK = ...
 
 -- Shared UI building blocks:
---  * Anchors: one movable frame per module that the module's widgets attach
---    to. Positions are saved per spec. Unlocking shows a labeled green box
---    on each enabled module's anchor, plus an alignment grid.
+--  * Anchors: one frame per module that the module's widgets attach to.
+--    Each is a NyteCore mover ("lyte:<Module>"): NyteCore owns its position
+--    and size, saved per spec (mover sets) in this addon's profile, and one
+--    /nyte unlock (or /ptk unlock) shows every Nyte frame's mover.
 --  * Icons: a pooled spell icon with cooldown swipe, border and text, used by
 --    the cooldown/buff modules. Cooldowns are fed either a duration object
 --    (display-only, works with secret values) or plain numbers already
@@ -16,27 +17,48 @@ local Presets = PK.Presets
 local Frames = { anchors = {} }
 PK.Frames = Frames
 
-local GRID_SIZE = 32
-
 -- Anchors ---------------------------------------------------------------------------------
 
 local function currentSpec()
 	return PK.SpecProfile:GetSpec()
 end
 
--- Saves the anchor's center as an offset from the screen center, in
--- UIParent units. Dragging re-anchors frames to a corner, so GetPoint
--- would not round-trip; the center offset always does.
-local function saveAnchor(anchor)
-	local ax, ay = anchor:GetCenter()
-	local ux, uy = UIParent:GetCenter()
-	if not (ax and ux) then
+local function NC()
+	return PK.NC
+end
+
+-- NyteCore mover id of a module's anchor (no '@': that separates the set).
+function Frames.MoverID(module)
+	return "lyte:" .. module
+end
+local moverID = Frames.MoverID
+
+local function db()
+	return PK.Config.ncdb
+end
+
+-- The default spot of a module (the same in every spec).
+local function defaultLayout(module, spec)
+	return Presets.LayoutFor(spec or currentSpec())[module] or { point = "CENTER", x = 0, y = 0, scale = 1 }
+end
+
+local function label(module)
+	return string.format("%s %s  %d%%", PK.Theme.InlineIcon(PK.Theme.ICON, 12),
+		Presets.MODULE_LABELS[module] or module, math.floor(Frames:GetScale(module) * 100 + 0.5))
+end
+
+-- A spec whose default size isn't 100% (Holy's smaller Seal Tracker): when
+-- nothing is saved for this spec yet, save the default spot at that size.
+local function applyDefaultScale(module)
+	local nc, id = NC(), moverID(module)
+	if not (nc and nc.movers[id]) or nc:GetMoverPosition(id) then
 		return
 	end
-	local scale = anchor:GetScale() or 1
-	local x = math.floor(ax * scale - ux + 0.5)
-	local y = math.floor(ay * scale - uy + 0.5)
-	PK.Config:SetLayout(currentSpec(), anchor.module, "CENTER", x, y)
+	local d = defaultLayout(module)
+	if type(d.scale) == "number" and d.scale ~= 1 then
+		nc:SetMoverPosition(id, d.x or 0, d.y or 0, "CENTER")
+		nc:SetMoverScale(id, PK.Config.ClampScale(d.scale))
+	end
 end
 
 function Frames:GetAnchor(module)
@@ -48,78 +70,68 @@ function Frames:GetAnchor(module)
 	anchor.module = module
 	anchor:SetSize(160, 36)
 	anchor:SetClampedToScreen(true)
-	anchor:SetMovable(true)
-	anchor:RegisterForDrag("LeftButton")
-	anchor:SetScript("OnDragStart", function(self)
-		-- Anchors holding secure buttons are protected in combat.
-		if not PK.profile.locked and not (self.protected and PK.Compat.InCombat()) then
-			self:StartMoving()
-		end
-	end)
-	anchor:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		saveAnchor(self)
-	end)
-
-	local mover = CreateFrame("Frame", nil, anchor)
-	mover:SetAllPoints()
-	mover:SetFrameStrata("HIGH")
-	-- The shared Nyte mover look: translucent accent fill, 1 px black edge.
-	PK.Theme.StyleFrame(mover, { bg = "mover", border = "border" })
-	local label = PK.Theme.Text(mover, "", "small", "text")
-	label:SetPoint("CENTER")
-	mover:Hide()
-	anchor.mover = mover
-	anchor.moverLabel = label
-
-	-- Mouse wheel over an unlocked box resizes it.
-	anchor:SetScript("OnMouseWheel", function(self, delta)
-		if not PK.profile.locked and not (self.protected and PK.Compat.InCombat()) then
-			Frames:NudgeScale(self.module, delta > 0 and 1 or -1)
-		end
-	end)
-
 	self.anchors[module] = anchor
-	self:ApplyLayout(module)
+
+	local nc = NC()
+	if nc and db() then
+		local d = defaultLayout(module)
+		-- pick the spec's set first, so nothing is saved outside a spec
+		nc:SetMoverSet(db(), currentSpec())
+		nc:RegisterMover(anchor, moverID(module), { "CENTER", d.x or 0, d.y or 0 },
+			Presets.MODULE_LABELS[module] or module, db(), {
+				sets = true,
+				scale = true,
+				labelFn = function()
+					return label(module)
+				end,
+				onMove = function(_, _, _, _, dragging)
+					if not dragging then
+						PK:Fire("PK_LAYOUT_CHANGED", module, currentSpec())
+					end
+				end,
+			})
+		applyDefaultScale(module)
+		-- the mover box follows the frame when a module resizes it
+		anchor:SetScript("OnSizeChanged", function()
+			if nc.moversUnlocked then
+				nc:ApplyMover(moverID(module))
+			end
+		end)
+	else
+		local d = defaultLayout(module)
+		anchor:SetPoint("CENTER", UIParent, "CENTER", d.x or 0, d.y or 0)
+	end
 	return anchor
 end
 
--- Marks an anchor as holding secure frames: it must not be moved, resized
--- or shown/hidden in combat, so layout changes wait until combat ends.
+-- Marks an anchor as holding secure frames. NyteCore already moves and
+-- scales movers only out of combat; the flag stays for modules to check.
 function Frames:SetProtected(module)
 	self:GetAnchor(module).protected = true
 end
 
+-- Re-applies a module's saved spot (after a module rebuilt its frame).
 function Frames:ApplyLayout(module)
-	local anchor = self.anchors[module]
-	local l = PK.Config:GetLayout(currentSpec(), module)
-	if not anchor or not l then
-		return
+	if self.anchors[module] and NC() then
+		NC():ApplyMover(moverID(module))
 	end
-	if anchor.protected and PK.Compat.InCombat() then
-		PK.CombatQueue:Run("layout:" .. module, function()
-			Frames:ApplyLayout(module)
-		end)
-		return
-	end
-	local scale = PK.Config.ClampScale(l.scale or 1)
-	anchor:SetScale(scale)
-	anchor:ClearAllPoints()
-	-- Offsets are stored in UIParent units; SetPoint uses the frame's own scale.
-	anchor:SetPoint(l.point or "CENTER", UIParent, l.point or "CENTER", (l.x or 0) / scale, (l.y or 0) / scale)
-	anchor.moverLabel:SetText(string.format("%s %s  %d%%", PK.Theme.InlineIcon(PK.Theme.ICON, 12),
-		Presets.MODULE_LABELS[module] or module, math.floor(scale * 100 + 0.5)))
 end
 
 -- Frame sizes (per spec, like positions) ------------------------------------------------------
 
 function Frames:GetScale(module)
-	local l = PK.Config:GetLayout(currentSpec(), module)
-	return PK.Config.ClampScale(l and l.scale or 1)
+	local nc = NC()
+	local s = nc and nc.movers and nc.movers[moverID(module)] and nc:GetMoverScale(moverID(module))
+	return PK.Config.ClampScale(s or defaultLayout(module).scale or 1)
 end
 
 function Frames:SetScale(module, scale)
-	return PK.Config:SetScale(currentSpec(), module, scale)
+	self:GetAnchor(module)
+	local s = PK.Config.ClampScale(scale)
+	if NC() then
+		NC():SetMoverScale(moverID(module), s)
+	end
+	return s
 end
 
 function Frames:NudgeScale(module, steps)
@@ -127,99 +139,88 @@ function Frames:NudgeScale(module, steps)
 end
 
 function Frames:DefaultScale(module)
-	local l = Presets.LayoutFor(currentSpec())[module]
-	return l and l.scale or 1
+	return defaultLayout(module).scale or 1
 end
 
--- Shows movers (when unlocked) only for modules enabled in the current spec.
+function Frames:IsLocked()
+	return not (NC() and NC().moversUnlocked)
+end
+
+-- Picks this spec's saved layout and shows movers only for modules enabled
+-- in it.
 function Frames:Refresh()
+	local nc = NC()
+	if not (nc and db() and PK.profile) then
+		return
+	end
 	local spec = currentSpec()
-	local unlocked = PK.profile and not PK.profile.locked
+	nc:SetMoverSet(db(), spec)
 	for _, module in ipairs(Presets.MODULES) do
 		local enabled = PK.Config:IsModuleEnabled(module, spec)
-		if enabled and unlocked then
+		if enabled then
 			self:GetAnchor(module)
 		end
-		local anchor = self.anchors[module]
-		if anchor and anchor.protected and PK.Compat.InCombat() then
-			PK.CombatQueue:Run("refresh", function()
-				Frames:Refresh()
-			end)
-		elseif anchor then
-			self:ApplyLayout(module)
-			anchor:EnableMouse(unlocked and enabled or false)
-			anchor:EnableMouseWheel(unlocked and enabled or false)
-			if unlocked and enabled then
-				anchor.mover:Show()
-			else
-				anchor.mover:Hide()
-			end
+		if self.anchors[module] then
+			nc:SetMoverEnabled(moverID(module), enabled)
+			applyDefaultScale(module)
 		end
 	end
-	self:ShowGrid(unlocked)
 end
 
 function Frames:SetLocked(locked)
-	PK.profile.locked = locked and true or false
-	self:Refresh()
-	PK:Fire("PK_LOCK_CHANGED", PK.profile.locked)
+	local nc = NC()
+	if not nc then
+		return
+	end
+	if not nc:SetMoversUnlocked(not locked) then
+		return -- refused in combat (NyteCore says so)
+	end
 	PK:Print(locked and L["frames locked."]
-		or L["frames unlocked: drag the gold boxes, scroll the mouse wheel over one to resize it, click two cooldown icons to reorder them, then /ptk lock."])
+		or L["frames unlocked: drag the boxes, scroll the mouse wheel over one to resize it, click two cooldown icons to reorder them, then /ptk lock."])
 end
 
 function Frames:ToggleLock()
-	self:SetLocked(not PK.profile.locked)
+	self:SetLocked(not self:IsLocked())
 end
 
+-- Back to the default spots and sizes, for the current spec only.
 function Frames:ResetPositions()
-	PK.Config:ResetLayout(currentSpec())
-	self:Refresh()
+	local nc = NC()
+	if not nc then
+		return
+	end
+	for _, module in ipairs(Presets.MODULES) do
+		if self.anchors[module] then
+			nc:ResetMover(moverID(module))
+			applyDefaultScale(module)
+		end
+	end
+	PK:Fire("PK_LAYOUT_CHANGED", nil, currentSpec())
 	PK:Print(L["frame positions and sizes reset for %s."]:format(PK.SpecProfile.LABELS[currentSpec()]))
 end
 
--- Alignment grid ----------------------------------------------------------------------------
+-- While movers are unlocked, an icon that takes clicks (the cooldown bar's
+-- click-to-reorder) sits above the mover box; this hands drags and the
+-- mouse wheel on it to the box, so the whole bar still drags and resizes.
+function Frames:ForwardToMover(module, script, ...)
+	local nc = NC()
+	local m = nc and nc.movers and nc.movers[moverID(module)]
+	local o = m and m.overlay
+	local fn = o and o:IsShown() and o:GetScript(script)
+	if fn then
+		fn(o, ...)
+	end
+end
 
-local grid
-function Frames:ShowGrid(show)
-	if not show then
-		if grid then
-			grid:Hide()
-		end
-		return
+-- Lock state changes come from NyteCore (/nyte unlock, combat, the Movers tab).
+local function hookMoverCallback()
+	local nc = NC()
+	if nc and not Frames.moverCallback then
+		Frames.moverCallback = true
+		nc:RegisterMoverCallback(function(unlocked)
+			PK:Fire("PK_LOCK_CHANGED", not unlocked)
+		end)
 	end
-	if not grid then
-		grid = CreateFrame("Frame", nil, UIParent)
-		grid:SetAllPoints(UIParent)
-		grid:SetFrameStrata("BACKGROUND")
-		local w, h = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
-		local function line(horizontal, offset, center)
-			local t = grid:CreateTexture(nil, "BACKGROUND")
-			local r, g, b = PK.Theme.RGBA(center and "accent" or "text")
-			t:SetColorTexture(r, g, b, center and 0.5 or 0.12)
-			if horizontal then
-				t:SetPoint("LEFT", grid, "LEFT", 0, offset)
-				t:SetPoint("RIGHT", grid, "RIGHT", 0, offset)
-				t:SetHeight(1)
-			else
-				t:SetPoint("TOP", grid, "TOP", offset, 0)
-				t:SetPoint("BOTTOM", grid, "BOTTOM", offset, 0)
-				t:SetWidth(1)
-			end
-		end
-		for x = 0, w / 2, GRID_SIZE do
-			line(false, x, x == 0)
-			if x > 0 then
-				line(false, -x)
-			end
-		end
-		for y = 0, h / 2, GRID_SIZE do
-			line(true, y, y == 0)
-			if y > 0 then
-				line(true, -y)
-			end
-		end
-	end
-	grid:Show()
 end
 
 -- Icons -----------------------------------------------------------------------------------------
@@ -344,6 +345,9 @@ function Frames:AcquireIcon(parent, size)
 		end
 	end
 	f:SetParent(parent)
+	-- (the cooldown bar raises its icons above the mover box while unlocked)
+	f.homeStrata = parent:GetFrameStrata() or "MEDIUM"
+	f:SetFrameStrata(f.homeStrata)
 	f:SetSize(size or 36, size or 36)
 	f:SetState("ready")
 	f:Show()
@@ -358,7 +362,9 @@ function Frames:ReleaseIcon(f)
 	f:SetText("")
 	-- Undo anything a module added (e.g. the cooldown bar's click-to-reorder).
 	f:EnableMouse(false)
-	for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnDragStart", "OnDragStop", "OnEnter", "OnLeave" }) do
+	f:EnableMouseWheel(false)
+	for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnDragStart", "OnDragStop", "OnEnter", "OnLeave",
+		"OnMouseWheel" }) do
 		f:SetScript(script, nil)
 	end
 	if f.pickGlow then
@@ -366,7 +372,6 @@ function Frames:ReleaseIcon(f)
 	end
 	pool[#pool + 1] = f
 end
-
 -- Events and commands ----------------------------------------------------------------------------
 
 local function refresh()
@@ -375,13 +380,9 @@ end
 PK:On("PK_SPEC_CHANGED", Frames, refresh)
 PK:On("PK_PROFILE_CHANGED", Frames, refresh)
 PK:On("PK_MODULES_CHANGED", Frames, refresh)
-PK:On("PK_READY", Frames, refresh)
-PK:On("PK_LAYOUT_CHANGED", Frames, function(_, _, module)
-	if module then
-		Frames:ApplyLayout(module)
-	else
-		Frames:Refresh()
-	end
+PK:On("PK_READY", Frames, function()
+	hookMoverCallback()
+	Frames:Refresh()
 end)
 
 PK:RegisterCommand("unlock", function()
@@ -411,7 +412,7 @@ local function listScales()
 			math.floor(Frames:GetScale(module) * 100 + 0.5)))
 	end
 	print("  " .. L["/ptk scale <sentinel|seal|cd|button|tank|all> <50-200>, or /ptk scale reset"])
-	print("  " .. L["Or /ptk unlock and scroll the mouse wheel over a gold box."])
+	print("  " .. L["Or /ptk unlock and scroll the mouse wheel over a box."])
 end
 
 PK:RegisterCommand("scale", function(args)

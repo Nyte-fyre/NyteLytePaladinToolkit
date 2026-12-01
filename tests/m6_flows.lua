@@ -207,15 +207,14 @@ slash("scale")
 slash("scale nonsense 120")
 assert(F:GetScale("TankKit") == 1, "unknown frame name changes nothing")
 F:SetLocked(false)
-local anchor = F:GetAnchor("BuffSentinel")
-anchor:GetScript("OnMouseWheel")(anchor, 1)
-assert(math.abs(F:GetScale("BuffSentinel") - 1.05) < 1e-9, "wheel up: +5%")
+F:GetAnchor("BuffSentinel")
+local overlay = P.NC.movers["lyte:BuffSentinel"].overlay
+overlay:GetScript("OnMouseWheel")(overlay, 1)
+assert(math.abs(F:GetScale("BuffSentinel") - 1.05) < 1e-9, "wheel up on the mover box: +5%")
 F:SetLocked(true)
-anchor:GetScript("OnMouseWheel")(anchor, 1)
-assert(math.abs(F:GetScale("BuffSentinel") - 1.05) < 1e-9, "locked: wheel does nothing")
--- A bad imported value never reaches the frame.
-P.Config:GetLayout(P.SpecProfile:GetSpec(), "CooldownHUD").scale = 40
-F:ApplyLayout("CooldownHUD")
+assert(not overlay:IsShown(), "locked: no mover box")
+-- A bad saved value reads back clamped.
+P.profile.nyteMovers["lyte:CooldownHUD@" .. P.SpecProfile:GetSpec()] = { x = 0, y = 0, scale = 40 }
 assert(F:GetScale("CooldownHUD") == P.Config.SCALE_MAX, "bad saved scale clamped")
 slash("scale reset")
 assert(F:GetScale("BuffSentinel") == F:DefaultScale("BuffSentinel"), "sizes reset")

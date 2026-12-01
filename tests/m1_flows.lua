@@ -50,14 +50,17 @@ P:Off("PK_SPEC_CHANGED", "test")
 
 -- Frames
 slash("unlock")
-assert(P.profile.locked == false, "unlocked")
-assert(P.Frames.anchors.CooldownHUD, "anchor created on unlock")
+assert(P.NC.moversUnlocked and not P.Frames:IsLocked(), "unlocked: one NyteCore mover set")
+assert(P.Frames.anchors.CooldownHUD and P.NC.movers["lyte:CooldownHUD"], "anchor is a NyteCore mover")
+assert(P.NC:GetMoverSet(P.Config.ncdb) == "holy", "layout set follows the spec")
 slash("lock")
-assert(P.profile.locked == true, "locked")
-P.Config:SetLayout("holy", "CooldownHUD", "CENTER", 12, -40)
-assert(P.Config:GetLayout("holy", "CooldownHUD").x == 12, "layout saved")
+assert(P.Frames:IsLocked() and not P.NC.moversUnlocked, "locked")
+P.NC:SetMoverPosition("lyte:CooldownHUD", 12, -40)
+assert(P.profile.nyteMovers["lyte:CooldownHUD@holy"].x == 12, "position saved for this spec")
+assert(P.profile.nyteMovers["lyte:CooldownHUD@prot"] == nil, "other specs untouched")
 slash("reset")
-assert(P.Config:GetLayout("holy", "CooldownHUD").y == -190, "layout reset to preset")
+assert(P.NC:GetMoverPosition("lyte:CooldownHUD") == nil, "position back to the default")
+assert(P.profile.nyteMovers["lyte:SealTracker@holy"].scale == 0.8, "Holy's smaller Seal Tracker kept")
 
 -- Settings
 local before = P.Settings.openCount

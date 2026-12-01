@@ -198,7 +198,9 @@ end
 -- part of the file is copied to NyteLytePaladinToolkitBackup (once).
 
 Config.NYTECORE_MIGRATION = 1 -- acct.nyteCoreMigration when done
-Config.SCHEMA = 1 -- NyteCore profile schema; steps up to DB_VERSION 5 are Config.Migrate
+-- NyteCore profile schema; steps up to DB_VERSION 5 are Config.Migrate.
+-- 2: frame positions move to NyteCore's movers (Config.LayoutToMovers).
+Config.SCHEMA = 2
 
 -- Copies the settings (not the diagnostics) to the backup variable. Never
 -- overwrites an existing backup. Returns true when it wrote one.
@@ -273,7 +275,14 @@ function Config:Bind(NC)
 	local guid = PK.Compat.UnitGUID("player")
 	local coreKey = type(NC.CharKey) == "function" and NC.CharKey() or nil
 	Config.PrepareForNyteCore(NyteLytePaladinToolkitDB, NyteLytePaladinToolkitCharDB, coreKey, guid)
-	local db = NC:NewDB("NyteLytePaladinToolkit", {}, { schema = Config.SCHEMA, migrations = {} })
+	local db = NC:NewDB("NyteLytePaladinToolkit", {}, {
+		schema = Config.SCHEMA,
+		migrations = {
+			[2] = function(profile)
+				Config.LayoutToMovers(profile)
+			end,
+		},
+	})
 	self.ncdb = db
 	db:RegisterCallback(function(_, event)
 		adopt(db)
@@ -326,29 +335,12 @@ function Config:SetModuleEnabled(module, spec, enabled)
 	end
 end
 
--- Layout --------------------------------------------------------------------------------------
+-- Layout ------------------------------------------------------------------------------------
+-- Frame positions and sizes belong to NyteCore's movers (UI/Frames.lua),
+-- saved in this profile's nyteMovers as "lyte:<Module>@<spec>". The old
+-- profile.layout table is kept as it was (never removed) but no longer read.
 
-function Config:GetLayout(spec, module)
-	local l = PK.profile.layout[spec]
-	if not l then
-		return nil
-	end
-	if not l[module] then
-		l[module] = Presets.LayoutFor(spec)[module] or { point = "CENTER", x = 0, y = 0, scale = 1 }
-	end
-	return l[module]
-end
-
-function Config:SetLayout(spec, module, point, x, y)
-	local l = self:GetLayout(spec, module)
-	if l then
-		l.point, l.x, l.y = point, x, y
-		PK:Fire("PK_LAYOUT_CHANGED", module, spec)
-	end
-end
-
--- Frame size, 50% to 200% in 5% steps. Positions are stored as the frame's
--- center, so resizing keeps it centered where it was.
+-- Frame size, 50% to 200% in 5% steps.
 Config.SCALE_MIN, Config.SCALE_MAX, Config.SCALE_STEP = 0.5, 2, 0.05
 
 function Config.ClampScale(scale)
@@ -359,19 +351,35 @@ function Config.ClampScale(scale)
 	return math.floor(scale / Config.SCALE_STEP + 0.5) * Config.SCALE_STEP
 end
 
-function Config:SetScale(spec, module, scale)
-	local l = self:GetLayout(spec, module)
-	if not l then
-		return nil
+-- Profile schema 2: copies saved positions (profile.layout[spec][module] =
+-- { point, x, y, scale }, the frame's center offset from the screen center
+-- in UIParent units) to NyteCore's mover store, which uses the same units,
+-- so nothing moves. Entries already there are left alone; layout stays.
+function Config.LayoutToMovers(profile)
+	local layout = type(profile) == "table" and profile.layout
+	if type(layout) ~= "table" then
+		return
 	end
-	l.scale = Config.ClampScale(scale)
-	PK:Fire("PK_LAYOUT_CHANGED", module, spec)
-	return l.scale
-end
-
-function Config:ResetLayout(spec)
-	PK.profile.layout[spec] = Presets.LayoutFor(spec)
-	PK:Fire("PK_LAYOUT_CHANGED", nil, spec)
+	for spec, modules in pairs(layout) do
+		if PK.SpecDecision.IsSpec(spec) and type(modules) == "table" then
+			for module, l in pairs(modules) do
+				if type(module) == "string" and type(l) == "table" and type(l.x) == "number" and type(l.y) == "number"
+					and (l.point == nil or l.point == "CENTER") then
+					if type(profile.nyteMovers) ~= "table" then
+						profile.nyteMovers = {}
+					end
+					local key = "lyte:" .. module .. "@" .. spec
+					if profile.nyteMovers[key] == nil then
+						local pos = { x = math.floor(l.x + 0.5), y = math.floor(l.y + 0.5) }
+						if type(l.scale) == "number" then
+							pos.scale = Config.ClampScale(l.scale)
+						end
+						profile.nyteMovers[key] = pos
+					end
+				end
+			end
+		end
+	end
 end
 
 -- Module options ------------------------------------------------------------------------------

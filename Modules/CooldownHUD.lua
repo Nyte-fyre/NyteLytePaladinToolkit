@@ -128,7 +128,7 @@ function M:MoveEntry(from, to)
 end
 
 local function onIconClick(icon, button)
-	if PK.profile.locked then
+	if Frames:IsLocked() then
 		return
 	end
 	if button == "RightButton" or picked == icon.listIndex then
@@ -143,14 +143,11 @@ local function onIconClick(icon, button)
 	end
 end
 
+-- Drags (and the mouse wheel) on an icon go to the bar's NyteCore mover box.
 local function forwardToBar(script)
-	return function(self)
+	return function(self, ...)
 		self.dragged = true
-		local bar = self:GetParent()
-		local fn = bar and bar:GetScript(script)
-		if fn then
-			fn(bar)
-		end
+		Frames:ForwardToMover("CooldownHUD", script, ...)
 	end
 end
 
@@ -163,7 +160,11 @@ local function makeArrangeable(icon)
 		icon.pickGlow:SetBlendMode("ADD")
 	end
 	icon.pickGlow:SetShown(picked ~= nil and picked == icon.listIndex)
-	icon:EnableMouse(not PK.profile.locked)
+	local unlocked = not Frames:IsLocked()
+	icon:EnableMouse(unlocked)
+	icon:EnableMouseWheel(unlocked)
+	-- above the mover box while unlocked, so clicks reach the icons
+	icon:SetFrameStrata(unlocked and "FULLSCREEN_DIALOG" or (icon.homeStrata or "MEDIUM"))
 	icon:RegisterForDrag("LeftButton")
 	icon:SetScript("OnMouseDown", function(self)
 		self.dragged = false
@@ -175,8 +176,11 @@ local function makeArrangeable(icon)
 	end)
 	icon:SetScript("OnDragStart", forwardToBar("OnDragStart"))
 	icon:SetScript("OnDragStop", forwardToBar("OnDragStop"))
+	icon:SetScript("OnMouseWheel", function(_, delta)
+		Frames:ForwardToMover("CooldownHUD", "OnMouseWheel", delta)
+	end)
 	icon:SetScript("OnEnter", function(self)
-		if GameTooltip and not PK.profile.locked then
+		if GameTooltip and not Frames:IsLocked() then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(PK.displayName)
 			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Right-click cancels."]

@@ -19,6 +19,13 @@
   saved settings carry over unchanged: on first load the old settings are
   copied once to `NyteLytePaladinToolkitBackup`, each character keeps the
   profile it used, and nothing old is deleted.
+- Phase 3, movers: every frame (Buff Sentinel, Seal Tracker, cooldown bar,
+  buff button, Tank Kit) is a shared Nyte mover. `/ptk unlock`, `/nyte
+  unlock` and the Movers tab unlock every Nyte addon's frames at once, with
+  NyteCore's grid, snapping, arrow-key nudging and right-click reset.
+  Positions and sizes are still saved per spec and carried over exactly; the
+  mouse wheel over a box still resizes it, and clicking two cooldown icons
+  still reorders the bar while unlocked.
 
 ## 0.12.0
 
