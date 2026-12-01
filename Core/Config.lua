@@ -262,9 +262,9 @@ function Config.PrepareForNyteCore(acct, char, coreKey, guid)
 	end
 end
 
--- Defaults are filled here, not by NewDB: NyteCore's merge would refill
--- entries removed from lists (cooldown lists, Tank Kit spells), while this
--- one treats a list as one value.
+-- NewDB fills the defaults (NyteCore 0.8.0 keeps a list as one value, so
+-- entries removed from cooldown lists stay removed). The same fill runs here
+-- too, so a running NyteCore without that rule can't refill them.
 local function adopt(db)
 	PK.profile = fillDefaults(db.profile, Config.BuildDefaults())
 	Config.profileName = db.profileName
@@ -275,7 +275,7 @@ function Config:Bind(NC)
 	local guid = PK.Compat.UnitGUID("player")
 	local coreKey = type(NC.CharKey) == "function" and NC.CharKey() or nil
 	Config.PrepareForNyteCore(NyteLytePaladinToolkitDB, NyteLytePaladinToolkitCharDB, coreKey, guid)
-	local db = NC:NewDB("NyteLytePaladinToolkit", {}, {
+	local db = NC:NewDB("NyteLytePaladinToolkit", Config.BuildDefaults(), {
 		schema = Config.SCHEMA,
 		migrations = {
 			[2] = function(profile)

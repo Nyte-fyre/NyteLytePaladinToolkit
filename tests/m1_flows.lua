@@ -60,7 +60,8 @@ assert(P.profile.nyteMovers["lyte:CooldownHUD@holy"].x == 12, "position saved fo
 assert(P.profile.nyteMovers["lyte:CooldownHUD@prot"] == nil, "other specs untouched")
 slash("reset")
 assert(P.NC:GetMoverPosition("lyte:CooldownHUD") == nil, "position back to the default")
-assert(P.profile.nyteMovers["lyte:SealTracker@holy"].scale == 0.8, "Holy's smaller Seal Tracker kept")
+assert(P.Frames:GetScale("SealTracker") == 0.8 and not (P.profile.nyteMovers or {})["lyte:SealTracker@holy"],
+	"Holy's smaller Seal Tracker is a per-set default, nothing saved")
 
 -- Settings
 local before = P.Settings.openCount

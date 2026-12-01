@@ -47,18 +47,18 @@ local function label(module)
 		Presets.MODULE_LABELS[module] or module, math.floor(Frames:GetScale(module) * 100 + 0.5))
 end
 
--- A spec whose default size isn't 100% (Holy's smaller Seal Tracker): when
--- nothing is saved for this spec yet, save the default spot at that size.
-local function applyDefaultScale(module)
-	local nc, id = NC(), moverID(module)
-	if not (nc and nc.movers[id]) or nc:GetMoverPosition(id) then
-		return
+-- Specs whose default spot or size differs from the base one (Holy's
+-- smaller Seal Tracker), as NyteCore per-set defaults.
+local function setDefaults(module)
+	local base, out = Presets.layout[module] or {}, nil
+	for _, spec in ipairs({ "holy", "prot", "ret" }) do
+		local d = Presets.LayoutFor(spec)[module]
+		if d and (d.x ~= base.x or d.y ~= base.y or (d.scale or 1) ~= (base.scale or 1)) then
+			out = out or {}
+			out[spec] = { point = { "CENTER", d.x or 0, d.y or 0 }, scale = PK.Config.ClampScale(d.scale or 1) }
+		end
 	end
-	local d = defaultLayout(module)
-	if type(d.scale) == "number" and d.scale ~= 1 then
-		nc:SetMoverPosition(id, d.x or 0, d.y or 0, "CENTER")
-		nc:SetMoverScale(id, PK.Config.ClampScale(d.scale))
-	end
+	return out
 end
 
 function Frames:GetAnchor(module)
@@ -74,13 +74,14 @@ function Frames:GetAnchor(module)
 
 	local nc = NC()
 	if nc and db() then
-		local d = defaultLayout(module)
+		local d = Presets.layout[module] or { x = 0, y = 0 }
 		-- pick the spec's set first, so nothing is saved outside a spec
 		nc:SetMoverSet(db(), currentSpec())
 		nc:RegisterMover(anchor, moverID(module), { "CENTER", d.x or 0, d.y or 0 },
 			Presets.MODULE_LABELS[module] or module, db(), {
 				sets = true,
 				scale = true,
+				setDefaults = setDefaults(module),
 				labelFn = function()
 					return label(module)
 				end,
@@ -90,7 +91,6 @@ function Frames:GetAnchor(module)
 					end
 				end,
 			})
-		applyDefaultScale(module)
 		-- the mover box follows the frame when a module resizes it
 		anchor:SetScript("OnSizeChanged", function()
 			if nc.moversUnlocked then
@@ -162,7 +162,6 @@ function Frames:Refresh()
 		end
 		if self.anchors[module] then
 			nc:SetMoverEnabled(moverID(module), enabled)
-			applyDefaultScale(module)
 		end
 	end
 end
@@ -192,24 +191,10 @@ function Frames:ResetPositions()
 	for _, module in ipairs(Presets.MODULES) do
 		if self.anchors[module] then
 			nc:ResetMover(moverID(module))
-			applyDefaultScale(module)
 		end
 	end
 	PK:Fire("PK_LAYOUT_CHANGED", nil, currentSpec())
 	PK:Print(L["frame positions and sizes reset for %s."]:format(PK.SpecProfile.LABELS[currentSpec()]))
-end
-
--- While movers are unlocked, an icon that takes clicks (the cooldown bar's
--- click-to-reorder) sits above the mover box; this hands drags and the
--- mouse wheel on it to the box, so the whole bar still drags and resizes.
-function Frames:ForwardToMover(module, script, ...)
-	local nc = NC()
-	local m = nc and nc.movers and nc.movers[moverID(module)]
-	local o = m and m.overlay
-	local fn = o and o:IsShown() and o:GetScript(script)
-	if fn then
-		fn(o, ...)
-	end
 end
 
 -- Lock state changes come from NyteCore (/nyte unlock, combat, the Movers tab).

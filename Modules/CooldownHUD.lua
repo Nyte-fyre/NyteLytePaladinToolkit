@@ -143,28 +143,47 @@ local function onIconClick(icon, button)
 	end
 end
 
--- Drags (and the mouse wheel) on an icon go to the bar's NyteCore mover box.
-local function forwardToBar(script)
-	return function(self, ...)
-		self.dragged = true
-		Frames:ForwardToMover("CooldownHUD", script, ...)
+-- The bar keeps its own icons instead of handing them back to the shared
+-- pool: their click scripts and NyteCore's mover-handle hooks are set once
+-- and must not be cleared (the pool clears scripts on release).
+local spare = {}
+
+local function acquireIcon(anchor, size)
+	local icon = table.remove(spare)
+	if not icon then
+		return Frames:AcquireIcon(anchor, size)
 	end
+	icon:SetParent(anchor)
+	icon:SetSize(size or 36, size or 36)
+	icon:SetState("ready")
+	icon:Show()
+	return icon
 end
 
-local function makeArrangeable(icon)
-	if not icon.pickGlow then
-		icon.pickGlow = icon:CreateTexture(nil, "OVERLAY")
-		icon.pickGlow:SetAllPoints()
-		local r, g, b = PK.Theme.RGBA("accent")
-		icon.pickGlow:SetColorTexture(r, g, b, 0.45)
-		icon.pickGlow:SetBlendMode("ADD")
+local function releaseIcon(icon)
+	icon:Hide()
+	icon:ClearAllPoints()
+	icon.cooldown:Clear()
+	icon.spellID = nil
+	icon:SetText("")
+	icon:EnableMouse(false)
+	if icon.pickGlow then
+		icon.pickGlow:Hide()
 	end
-	icon.pickGlow:SetShown(picked ~= nil and picked == icon.listIndex)
-	local unlocked = not Frames:IsLocked()
-	icon:EnableMouse(unlocked)
-	icon:EnableMouseWheel(unlocked)
-	-- above the mover box while unlocked, so clicks reach the icons
-	icon:SetFrameStrata(unlocked and "FULLSCREEN_DIALOG" or (icon.homeStrata or "MEDIUM"))
+	spare[#spare + 1] = icon
+end
+
+-- Click scripts, set once per icon. While unlocked the icon sits above the
+-- bar's mover box; NyteCore's mover handle (AddMoverHandle) passes its drags,
+-- the wheel and right-click (reset) to the box, so the whole bar still
+-- drags and resizes from any icon.
+local function setUpIcon(icon)
+	icon.arrangeSetUp = true
+	icon.pickGlow = icon:CreateTexture(nil, "OVERLAY")
+	icon.pickGlow:SetAllPoints()
+	local r, g, b = PK.Theme.RGBA("accent")
+	icon.pickGlow:SetColorTexture(r, g, b, 0.45)
+	icon.pickGlow:SetBlendMode("ADD")
 	icon:RegisterForDrag("LeftButton")
 	icon:SetScript("OnMouseDown", function(self)
 		self.dragged = false
@@ -174,19 +193,17 @@ local function makeArrangeable(icon)
 			onIconClick(self, button)
 		end
 	end)
-	icon:SetScript("OnDragStart", forwardToBar("OnDragStart"))
-	icon:SetScript("OnDragStop", forwardToBar("OnDragStop"))
-	icon:SetScript("OnMouseWheel", function(_, delta)
-		Frames:ForwardToMover("CooldownHUD", "OnMouseWheel", delta)
+	icon:SetScript("OnDragStart", function(self)
+		self.dragged = true -- a drag moves the bar, it isn't a click
 	end)
 	icon:SetScript("OnEnter", function(self)
 		if GameTooltip and not Frames:IsLocked() then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(PK.displayName)
-			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Right-click cancels."]
+			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Click it again to cancel."]
 				or L["Click to pick up this icon, then click where it should go."], 1, 1, 1, true)
-			local r, g, b = PK.Theme.RGBA("dim")
-			GameTooltip:AddLine(L["Drag to move the whole bar."], r, g, b, true)
+			local dr, dg, db = PK.Theme.RGBA("dim")
+			GameTooltip:AddLine(L["Drag to move the whole bar."], dr, dg, db, true)
 			GameTooltip:Show()
 		end
 	end)
@@ -195,6 +212,21 @@ local function makeArrangeable(icon)
 			GameTooltip:Hide()
 		end
 	end)
+	local nc = PK.NC
+	if nc and nc.AddMoverHandle then
+		nc:AddMoverHandle(Frames.MoverID("CooldownHUD"), icon)
+	end
+end
+
+local function makeArrangeable(icon)
+	if not icon.arrangeSetUp then
+		setUpIcon(icon)
+	end
+	icon.pickGlow:SetShown(picked ~= nil and picked == icon.listIndex)
+	local unlocked = not Frames:IsLocked()
+	icon:EnableMouse(unlocked)
+	-- above the mover box while unlocked, so clicks reach the icons
+	icon:SetFrameStrata(unlocked and "FULLSCREEN_DIALOG" or (icon.homeStrata or "MEDIUM"))
 end
 
 -- Rebuilds the icon list (spec change, list edit, spells learned).
@@ -205,7 +237,7 @@ function M:Rebuild()
 	local s = settings()
 	local anchor = Frames:GetAnchor("CooldownHUD")
 	for _, icon in ipairs(icons) do
-		Frames:ReleaseIcon(icon)
+		releaseIcon(icon)
 	end
 	icons = {}
 	local grouped = inGroup()
@@ -213,7 +245,7 @@ function M:Rebuild()
 		local spell = resolveEntry(entry)
 		local _, groupOnly = splitEntry(entry)
 		if spell and spell.spellID and (spell.known or s.showUnknown) and (grouped or not groupOnly) then
-			local icon = Frames:AcquireIcon(anchor, s.iconSize)
+			local icon = acquireIcon(anchor, s.iconSize)
 			icon:SetSpell(spell.spellID)
 			icon.known = spell.known
 			icon.listIndex = index
@@ -289,7 +321,7 @@ function M:OnDisable()
 		PK:UnregisterEvent(ev, self)
 	end
 	for _, icon in ipairs(icons) do
-		Frames:ReleaseIcon(icon)
+		releaseIcon(icon)
 	end
 	icons = {}
 end
