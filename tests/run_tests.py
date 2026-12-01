@@ -50,7 +50,9 @@ def new_runtime(flags):
     if "MOCK_CLASS_WARRIOR" in flags:
         lua.execute('MOCK_CLASS = "WARRIOR"')
     lua.execute(read(os.path.join(ROOT, "tests", "mocks.lua")))
-    if "MOCK_OLD_CORE" in flags:
+    if "MOCK_BUILD7" in flags:
+        lua.execute(BUILD7_PRELUDE)
+    elif "MOCK_OLD_CORE" in flags:
         lua.execute(OLD_CORE_PRELUDE)
     loader = lua.eval("""function(src, name, ns)
         local f, err = loadstring(src, "@" .. name)
@@ -207,12 +209,15 @@ RESULT = { errorsCaptured = 0, errorsRaised = 0, decision = "dormant (Warrior)",
 OLD_CORE_PRELUDE = r"""
 NyteCoreReady = function(fn) fn({ version = 0, API = 0, BUILD = 1 }) end
 """
+BUILD7_PRELUDE = r"""
+NyteCoreReady = function(fn) fn({ version = 1, API = 1, BUILD = 7 }) end
+"""
 OLD_CORE_CHECKS = r"""
 MOCK.fire("ADDON_LOADED", "NyteLytePaladinToolkit")
 MOCK.fire("PLAYER_LOGIN")
 local P = NyteLytePaladinToolkit
 assert(P.dormant == true and P.NC == nil, "too old NyteCore: dormant")
-assert(MOCK.printed[#MOCK.printed]:find("needs NyteCore API 1", 1, true), "explains once")
+assert(MOCK.printed[#MOCK.printed]:find(MOCK_BUILD7 and "needs NyteCore 0.8.0" or "needs NyteCore API 1", 1, true), "explains once")
 local printed = #MOCK.printed
 SlashCmdList.NYTELYTEPALADINTOOLKIT("")
 assert(MOCK.printed[#MOCK.printed]:find("NyteCore", 1, true), "slash explains the NyteCore problem")
@@ -293,6 +298,7 @@ SCENARIOS = [
     ("account file lost, character backup restores", ["MOCK_CHAR_BACKUP"]),
     ("non-Paladin (Warrior): dormant", ["MOCK_CLASS_WARRIOR"]),
     ("NyteCore too old: dormant", ["MOCK_OLD_CORE"]),
+    ("NyteCore build 7: dormant", ["MOCK_OLD_CORE", "MOCK_BUILD7"]),
     ("0.12.0 settings migrate to NyteCore", ["MOCK_MIGRATION"]),
 ]
 

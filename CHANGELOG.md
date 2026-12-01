@@ -26,6 +26,13 @@
   Positions and sizes are still saved per spec and carried over exactly; the
   mouse wheel over a box still resizes it, and clicking two cooldown icons
   still reorders the bar while unlocked.
+- Phase 4, sharing: export and import use NyteCore's strings (a version
+  header and a clear message for damaged strings), the same as the Profiles
+  tab's Share section; an export now includes frame positions. `/ptk export`
+  and `/ptk import` still work, import has a Check button that says how many
+  settings would change, and strings from older versions (`NLPT:1:...`)
+  still import, with their frame layout.
+- Needs NyteCore 0.8.0 (bundled).
 
 ## 0.12.0
 

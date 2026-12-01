@@ -380,6 +380,9 @@ end)
 -- NyteCore global directly: startup waits for NyteCoreReady and checks the
 -- API level this addon was written against.
 PK.NYTECORE_API_NEEDED = 1
+-- Mover sets and scale, import validation and old-string import need
+-- NyteCore 0.8.0 (build 8).
+PK.NYTECORE_BUILD_NEEDED = 8
 
 local startup
 
@@ -402,6 +405,14 @@ PK:RegisterEvent("PLAYER_LOGIN", lifecycle, function()
 			local msg = string.format("needs NyteCore API %d or newer, but the running copy is API %s (build %s). "
 				.. "Update any Nyte addon to get a newer NyteCore.", PK.NYTECORE_API_NEEDED, tostring(api),
 				tostring(type(NC) == "table" and NC.BUILD or "?"))
+			PK:Print(msg)
+			goDormant(nil, msg)
+			return
+		end
+		local build = tonumber(NC.BUILD) or 0
+		if build < PK.NYTECORE_BUILD_NEEDED then
+			local msg = string.format("needs NyteCore 0.8.0 (build %d) or newer, but the running copy is build %d. "
+				.. "Update any Nyte addon to get a newer NyteCore.", PK.NYTECORE_BUILD_NEEDED, build)
 			PK:Print(msg)
 			goDormant(nil, msg)
 			return

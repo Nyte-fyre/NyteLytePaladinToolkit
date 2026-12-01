@@ -145,6 +145,8 @@ local OPTIONS = {
 }
 local statusText, lockButton, profileText, scaleHeader
 
+-- Export / import (the same strings as NyteCore's Profiles tab; old NLPT
+-- strings from before NyteCore still import).
 local function exportProfile()
 	local str, err = PK.Config:ExportProfile()
 	if not str then
@@ -155,17 +157,33 @@ local function exportProfile()
 end
 
 local function importProfile()
-	PK.CopyWindow:ShowInput(PK.displayName .. " - " .. L["import profile"],
-		L["Paste an export string (Ctrl+V), then click Import. This replaces your current profile."],
-		function(text)
-			local ok, err = PK.Config:ImportProfile(text)
-			if ok then
+	local nc = PK.NC
+	if not (nc and nc.ShowTextWindow) then
+		return
+	end
+	nc:ShowTextWindow({
+		title = PK.displayName .. " - " .. L["import profile"],
+		note = L["Paste an export string (Ctrl+V), then click Import. This replaces your current profile."],
+		width = 560,
+		height = 340,
+		buttons = {
+			{ text = L["Import"], onClick = function(text)
+				local ok, err = PK.Config:ImportProfile(text)
+				if not ok then
+					return false, L["import failed: %s"]:format(L[tostring(err)])
+				end
 				PK:Print(L["profile imported into \"%s\"."]:format(PK.Config:GetProfileName()))
-			else
-				PK:Print(L["import failed: %s"]:format(L[tostring(err)]))
-			end
-			return ok
-		end)
+				return true
+			end },
+			{ text = L["Check"], onClick = function(text)
+				local changes, count = PK.Config:PreviewImport(text)
+				if not changes then
+					return false, L["import failed: %s"]:format(L[tostring(count)])
+				end
+				return true, L["readable: %d setting(s) would change."]:format(count), true
+			end },
+		},
+	})
 end
 
 -- A button that runs action only on a second click within 3 seconds (the

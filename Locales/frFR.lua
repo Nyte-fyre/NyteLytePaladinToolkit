@@ -294,3 +294,6 @@ L["Percent of normal size, saved per spec. Shift + mouse wheel over a slider ste
 L["Profiles are shared by every Nyte addon: switch, copy or create them in the Profiles tab. Reset profile only resets this addon's settings (click twice)."] = "Les profils sont partagés par tous les addons Nyte : changez-les, copiez-les ou créez-les dans l'onglet Profils. « Réinitialiser le profil » ne réinitialise que les réglages de cet addon (cliquez deux fois)."
 L["Movers tab"] = "Onglet Déplacement"
 L["Unlocking shows every Nyte addon's frames. Positions and sizes are saved per spec; Reset layout resets this addon's frames for the current spec."] = "Le déverrouillage affiche les cadres de tous les addons Nyte. Positions et tailles sont enregistrées par spécialisation ; « Réinitialiser la disposition » réinitialise les cadres de cet addon pour la spécialisation actuelle."
+L["Check"] = "Vérifier"
+L["readable: %d setting(s) would change."] = "lisible : %d réglage(s) changerai(en)t."
+L["Press Ctrl+C to copy. Esc closes."] = "Ctrl+C pour copier. Échap ferme."

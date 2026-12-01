@@ -1,6 +1,8 @@
 local _, PK = ...
 
--- A movable window with a scrollable text box. Two modes:
+-- Copy/paste windows. Once NyteCore is running they use its shared text
+-- window (the same one every Nyte addon uses); the window below is only the
+-- fallback for when the addon is dormant without NyteCore. Two modes:
 --  * Show(title, text): read-only, for probe output, logs, errors and exports.
 --    "Select all" is a button because clicking into an EditBox can clear a
 --    script-driven selection.
@@ -91,7 +93,17 @@ local function Build()
 	close:SetPoint("BOTTOMRIGHT", -pad, 14)
 end
 
+local function core()
+	return PK.NC and PK.NC.ShowTextWindow and PK.NC
+end
+
 function CopyWindow:Show(title, text)
+	local nc = core()
+	if nc then
+		nc:ShowTextWindow({ title = title or PK.displayName, note = L["Press Ctrl+C to copy. Esc closes."],
+			text = text or "", readOnly = true, width = 720, height = 540 })
+		return
+	end
 	if not frame then
 		Build()
 	end
@@ -108,7 +120,17 @@ function CopyWindow:Show(title, text)
 end
 
 -- onAccept(text) returns true to close the window (e.g. after a successful import).
+-- (With NyteCore, onAccept may also return false, message: shown in the window.)
 function CopyWindow:ShowInput(title, hintText, onAccept)
+	local nc = core()
+	if nc then
+		nc:ShowTextWindow({ title = title or PK.displayName, note = hintText or L["Paste with Ctrl+V."], text = "",
+			width = 560, height = 340,
+			buttons = { { text = L["Import"], onClick = function(text)
+				return onAccept(text)
+			end } } })
+		return
+	end
 	if not frame then
 		Build()
 	end
@@ -126,6 +148,10 @@ function CopyWindow:ShowInput(title, hintText, onAccept)
 end
 
 function CopyWindow:Hide()
+	local tw = _G.NyteCoreTextWindow
+	if tw and tw.Hide then
+		tw:Hide()
+	end
 	if frame then
 		frame:Hide()
 	end

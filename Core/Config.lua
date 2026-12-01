@@ -282,6 +282,10 @@ function Config:Bind(NC)
 				Config.LayoutToMovers(profile)
 			end,
 		},
+		validate = Config.ValidateImport,
+		legacyImport = Config.LegacyImport,
+		-- no longer read (positions and the lock live in NyteCore)
+		exportOmit = { "layout", "locked" },
 	})
 	self.ncdb = db
 	db:RegisterCallback(function(_, event)
@@ -389,44 +393,94 @@ function Config:GetModuleSettings(module)
 end
 
 -- Export / import ------------------------------------------------------------------------------
--- (Moves to NyteCore's Profiles tab in phase 4; old strings stay readable.)
+-- Strings come from NyteCore (Core:Export: "NYTE<format>:..." with a version
+-- header, the same as every Nyte addon's Profiles tab). Strings from before
+-- NyteCore ("NLPT:1:...") still import through LegacyImport.
 
-function Config:ExportProfile()
-	local out = {}
-	for k, v in pairs(PK.profile) do
-		if k ~= "_schema" and k ~= "nyteMovers" then
-			out[k] = v
+local MOVER_KEY = "^lyte:%a+@?%a*$"
+local POINTS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+
+-- Keeps only this addon's well-formed mover positions (sizes clamped).
+function Config.CleanMovers(movers)
+	if type(movers) ~= "table" then
+		return nil
+	end
+	local out
+	for key, pos in pairs(movers) do
+		if type(key) == "string" and key:match(MOVER_KEY) and type(pos) == "table"
+			and type(pos.x) == "number" and type(pos.y) == "number" and pos.x == pos.x and pos.y == pos.y
+			and math.abs(pos.x) < 10000 and math.abs(pos.y) < 10000 then
+			local clean = { x = pos.x, y = pos.y }
+			if type(pos.point) == "string" and POINTS[pos.point] then
+				clean.point = pos.point
+			end
+			if type(pos.scale) == "number" then
+				clean.scale = Config.ClampScale(pos.scale)
+			end
+			out = out or {}
+			out[key] = clean
 		end
 	end
-	return PK.Serializer.Encode(out)
+	return out
 end
 
--- Replaces the current profile's settings with an imported string (in place,
--- so NyteCore's db keeps the same table; frame positions kept by NyteCore
--- stay). Returns true, or false and a user-readable reason.
-function Config:ImportProfile(str)
-	local tbl, err = PK.Serializer.Decode(str)
-	if not tbl then
-		return false, err
-	end
+-- NewDB validate: what an imported profile may contain. Unknown keys and
+-- wrong types are dropped, missing values come from the defaults.
+function Config.ValidateImport(profile)
 	local defaults = Config.BuildDefaults()
-	local clean = sanitize(tbl, defaults)
-	if next(clean) == nil then
-		return false, PK.L["the string didn't contain any Paladin Toolkit settings"]
+	local clean = sanitize(profile, defaults)
+	local movers = Config.CleanMovers(profile.nyteMovers)
+	if next(clean) == nil and not movers then
+		return nil, PK.L["the string didn't contain any Paladin Toolkit settings"]
 	end
 	if not PK.SpecDecision.IsSpec(clean.specMode) and clean.specMode ~= "auto" then
 		clean.specMode = nil
 	end
 	fillDefaults(clean, defaults)
-	local p = PK.profile
-	for k in pairs(p) do
-		if k ~= "_schema" and k ~= "nyteMovers" then
-			p[k] = nil
-		end
+	clean.nyteMovers = movers
+	clean._schema = profile._schema
+	return clean
+end
+
+-- NewDB legacyImport: an "NLPT:1:..." string from before NyteCore. It is a
+-- schema 1 profile, so its frame positions move to NyteCore's movers.
+function Config.LegacyImport(str)
+	local tbl, err = PK.Serializer.Decode(str)
+	if not tbl then
+		return nil, PK.L[tostring(err)]
 	end
-	for k, v in pairs(clean) do
-		p[k] = v
+	tbl._schema = 1
+	tbl.nyteMovers = nil
+	return tbl
+end
+
+function Config:ExportProfile()
+	if not self.ncdb then
+		return nil, "settings aren't loaded yet."
 	end
-	PK:Fire("PK_PROFILE_CHANGED")
+	return self.ncdb:ExportProfile()
+end
+
+-- Replaces the current profile with an imported string (a NYTE string from
+-- any Nyte Profiles tab or /ptk export, or an old NLPT string).
+-- Returns true, or false and a user-readable reason.
+function Config:ImportProfile(str)
+	if not self.ncdb then
+		return false, "settings aren't loaded yet."
+	end
+	local name, err = self.ncdb:ImportProfile(str, nil, { into = "current" })
+	if not name then
+		return false, err
+	end
 	return true
+end
+
+-- What an import would change: count and the first few setting names, or
+-- nil + reason.
+function Config:PreviewImport(str)
+	if not self.ncdb then
+		return nil, "settings aren't loaded yet."
+	end
+	return self.ncdb:PreviewImport(str)
 end
