@@ -174,9 +174,9 @@ local function releaseIcon(icon)
 end
 
 -- Click scripts, set once per icon. While unlocked the icon sits above the
--- bar's mover box; NyteCore's mover handle (AddMoverHandle) passes its drags,
--- the wheel and right-click (reset) to the box, so the whole bar still
--- drags and resizes from any icon.
+-- bar's mover box; NyteCore's mover handle (AddMoverHandle) passes its drags
+-- and the wheel to the box, so the whole bar still drags and resizes from
+-- any icon.
 local function setUpIcon(icon)
 	icon.arrangeSetUp = true
 	icon.pickGlow = icon:CreateTexture(nil, "OVERLAY")
@@ -200,7 +200,7 @@ local function setUpIcon(icon)
 		if GameTooltip and not Frames:IsLocked() then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(PK.displayName)
-			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Click it again to cancel."]
+			GameTooltip:AddLine(picked and L["Click to put the picked-up icon here. Right-click cancels."]
 				or L["Click to pick up this icon, then click where it should go."], 1, 1, 1, true)
 			local dr, dg, db = PK.Theme.RGBA("dim")
 			GameTooltip:AddLine(L["Drag to move the whole bar."], dr, dg, db, true)
@@ -214,7 +214,8 @@ local function setUpIcon(icon)
 	end)
 	local nc = PK.NC
 	if nc and nc.AddMoverHandle then
-		nc:AddMoverHandle(Frames.MoverID("CooldownHUD"), icon)
+		-- right-click stays with the icon (cancels a pick-up), never resets the bar
+		nc:AddMoverHandle(Frames.MoverID("CooldownHUD"), icon, { rightClick = false })
 	end
 end
 
