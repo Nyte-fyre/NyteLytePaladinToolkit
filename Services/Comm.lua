@@ -114,8 +114,9 @@ function Comm.ShortName(name)
 	return (name:match("^([^-]+)")) or name
 end
 
+-- Full name (Forever names have two parts; UnitName returns only the first).
 function Comm.PlayerName()
-	return UnitName("player")
+	return Compat.UnitDisplayName("player") or UnitName("player")
 end
 
 PK:On("PK_READY", Comm, function()

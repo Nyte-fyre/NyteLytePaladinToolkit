@@ -251,6 +251,7 @@ L["In a raid, only this paladin or the raid leader/assistants can change it."] =
 L["Missing:"] = "Missing:"
 L["Nobody assigned for:"] = "Nobody assigned for:"
 L["Nobody of this class is in your group."] = "Nobody of this class is in your group."
+L["Only one choice so far: more appear here as this paladin learns them."] = "Only one choice so far: more appear here as this paladin learns them."
 L["sending after combat"] = "sending after combat"
 L["suggested layout applied to %d row(s). Change any cell by clicking it."] = "suggested layout applied to %d row(s). Change any cell by clicking it."
 

@@ -237,4 +237,34 @@ local gaps, unc = BL.Coverage(covA, { "P1", "P2" }, covM, now)
 assert(#gaps == 1 and gaps[1].name == "Rog" and gaps[1].missing[1] == KINGS, "Rog lacks P2's Kings")
 assert(unc.PRIEST and not unc.ROGUE, "priests uncovered")
 
+-- A Spanish client (Wowhead report, 0.12.0): the spellbook and the game's
+-- names are Spanish, so only spells with an ID in Data/Spells.lua resolve.
+do
+	local SPANISH = {
+		[19742] = "Bendición de Sabiduría", [20217] = "Bendición de los Reyes", [21082] = "Sello del Cruzado",
+		[679] = "Golpe Sagrado", [853] = "Martillo de justicia", [19740] = "Bendición del poderío",
+		[20271] = "Sentencia", [20375] = "Sello de orden", [21084] = "Sello de rectitud",
+		[1022] = "Bendición de protección", [465] = "Aura de devoción",
+	}
+	local realName = P.Compat.GetSpellName
+	P.Compat.GetSpellName = function(id) return SPANISH[id] end
+	local book = {}
+	for id, name in pairs(SPANISH) do
+		book[#book + 1] = { name = name, spellID = id, itemType = "Spell" }
+	end
+	local index = P.Spells.IndexSpellbook(book)
+	for _, key in ipairs({ "BLESSING_WISDOM", "BLESSING_KINGS", "SEAL_CRUSADER", "HOLY_STRIKE", "HAMMER_OF_JUSTICE",
+		"BLESSING_MIGHT", "JUDGEMENT", "SEAL_COMMAND", "SEAL_RIGHTEOUSNESS", "BLESSING_PROTECTION", "AURA_DEVOTION" }) do
+		local r = P.Spells.Resolve(P.Spells.byKey[key], index)
+		assert(r.known and r.method == "spellbook", "Spanish client resolves " .. key)
+	end
+	P.Compat.GetSpellName = realName
+	-- every registry entry the addon relies on has an ID to resolve by
+	local noId = {}
+	for _, e in ipairs(P.Spells.list) do
+		if not e.ids and not e.verify then noId[#noId + 1] = e.key end
+	end
+	assert(#noId == 0, "registry entries without an ID: " .. table.concat(noId, ", "))
+end
+
 LOGIC_OK = true

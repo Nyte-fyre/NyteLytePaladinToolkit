@@ -297,3 +297,4 @@ L["Unlocking shows every Nyte addon's frames. Positions and sizes are saved per 
 L["Check"] = "Vérifier"
 L["readable: %d setting(s) would change."] = "lisible : %d réglage(s) changerai(en)t."
 L["Press Ctrl+C to copy. Esc closes."] = "Ctrl+C pour copier. Échap ferme."
+L["Only one choice so far: more appear here as this paladin learns them."] = "Un seul choix pour l'instant : d'autres apparaîtront ici quand ce paladin les apprendra."

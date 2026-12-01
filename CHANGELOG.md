@@ -33,6 +33,14 @@
   settings would change, and strings from older versions (`NLPT:1:...`)
   still import, with their frame layout.
 - Needs NyteCore 0.8.0 (bundled).
+- Fixed: on non-English clients most spells weren't found (only a few had a
+  spell ID to look up the game's own name), so the Blessing grid only
+  offered Might. Every spell now has an ID. Thanks to the Spanish player who
+  reported it.
+- Fixed: two-part names ("Luss Labal") were cut to the first part in the
+  probe's addon-message test.
+- The Blessing grid tooltip says so when a cell has only one choice (a
+  click can't change it until that paladin learns more Blessings).
 
 ## 0.12.0
 

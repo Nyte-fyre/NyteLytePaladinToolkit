@@ -342,6 +342,33 @@ local function probeSpellbook()
 	return { method = method, error = err, count = #book, entries = lines }, book
 end
 
+-- Every registry spell ID with the client's name for it. On an English
+-- client each name should be one of the entry's English names: a mismatch
+-- means a wrong ID (which would match the wrong spell on other languages).
+local function probeIdCheck()
+	local out = { locale = PK.LOCALE, checked = 0, unnamed = {}, mismatched = {} }
+	for _, entry in ipairs(PK.Spells.list) do
+		for _, id in ipairs(entry.ids or {}) do
+			out.checked = out.checked + 1
+			local name = Compat.GetSpellName(id)
+			if type(name) ~= "string" or Compat.IsSecret(name) then
+				out.unnamed[#out.unnamed + 1] = entry.key .. " " .. id
+			else
+				local ok = false
+				for _, n in ipairs(entry.names) do
+					if n:lower() == name:lower() then
+						ok = true
+					end
+				end
+				if not ok then
+					out.mismatched[#out.mismatched + 1] = entry.key .. " " .. id .. " = " .. name
+				end
+			end
+		end
+	end
+	return out
+end
+
 local function probeRegistry(bookIndex)
 	local out, unresolved = {}, {}
 	local resolved = {}
@@ -762,7 +789,9 @@ local function probeComm()
 		out.send = "skipped: in combat"
 		return out
 	end
-	local me = UnitName("player")
+	-- The full name: Forever names have two parts ("Luss Labal"), and
+	-- UnitName returns only the first.
+	local me = Compat.UnitDisplayName("player") or UnitName("player")
 	out.sendWhisper = tryPath("C_ChatInfo.SendAddonMessage", PREFIX, "PROBE|" .. time(), "WHISPER", me)
 	if IsInGroup and IsInGroup() then
 		out.sendGroup = tryPath("C_ChatInfo.SendAddonMessage", PREFIX, "PROBE|" .. time(), IsInRaid() and "RAID" or "PARTY")
@@ -899,6 +928,7 @@ local function runProbe()
 		p.spellbook = bookOut
 		local regOut, resolved = probeRegistry(PK.Spells.IndexSpellbook(book))
 		p.registry = regOut
+		p.idCheck = probeIdCheck()
 		lastResolved = resolved
 		p.spec = probeSpec(resolved)
 		p.cooldowns = probeCooldowns(resolved, true)

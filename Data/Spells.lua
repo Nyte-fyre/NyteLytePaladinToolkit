@@ -4,9 +4,12 @@ local _, PK = ...
 -- spellbook. verify = true marks names reported for WoW Forever but not yet
 -- confirmed on the real client.
 -- names: English names; the first is preferred, the rest are alternates.
--- ids: spell IDs confirmed on Forever (any rank). On a non-English client the
---   English names match nothing, so the game's own name for these IDs
---   (C_Spell.GetSpellName, in the client's language) is tried first.
+-- ids: spell IDs (any rank). On a non-English client the English names match
+--   nothing, so the game's own name for these IDs (C_Spell.GetSpellName, in
+--   the client's language) is tried first. Every entry needs one. Forever
+--   keeps the classic rank-1 IDs (confirmed for Might 19740, Devotion 465,
+--   Judgement 20271, Crusader 21082, Holy Strike 679, HoJ 853, ...); the
+--   probe's idCheck compares each ID's name with the English names.
 -- spec: which talent tree knowing this spell hints at (for Auto detection).
 
 local S = {}
@@ -16,42 +19,42 @@ S.list = {
 	-- Seals
 	{ key = "SEAL_RIGHTEOUSNESS", names = { "Seal of Righteousness" }, category = "seal", ids = { 21084, 20287 } },
 	{ key = "SEAL_COMMAND", names = { "Seal of Command" }, category = "seal", spec = "ret", ids = { 20375 } },
-	{ key = "SEAL_JUSTICE", names = { "Seal of Justice" }, category = "seal" },
-	{ key = "SEAL_LIGHT", names = { "Seal of Light" }, category = "seal" },
-	{ key = "SEAL_WISDOM", names = { "Seal of Wisdom" }, category = "seal" },
-	{ key = "SEAL_CRUSADER", names = { "Seal of the Crusader", "Seal of Crusader" }, category = "seal" },
-	{ key = "SEAL_FURY", names = { "Seal of Fury" }, category = "seal", spec = "prot" },
+	{ key = "SEAL_JUSTICE", names = { "Seal of Justice" }, category = "seal", ids = { 20164 } },
+	{ key = "SEAL_LIGHT", names = { "Seal of Light" }, category = "seal", ids = { 20165 } },
+	{ key = "SEAL_WISDOM", names = { "Seal of Wisdom" }, category = "seal", ids = { 20166 } },
+	{ key = "SEAL_CRUSADER", names = { "Seal of the Crusader", "Seal of Crusader" }, category = "seal", ids = { 21082 } },
+	{ key = "SEAL_FURY", names = { "Seal of Fury" }, category = "seal", spec = "prot", ids = { 1311649 } },
 
 	-- Blessings (Sanctuary is removed in Forever; kept only to confirm that)
 	{ key = "BLESSING_MIGHT", names = { "Blessing of Might" }, category = "blessing", ids = { 19740 } },
-	{ key = "BLESSING_WISDOM", names = { "Blessing of Wisdom" }, category = "blessing" },
-	{ key = "BLESSING_KINGS", names = { "Blessing of Kings" }, category = "blessing", verify = true },
-	{ key = "BLESSING_LIGHT", names = { "Blessing of Light" }, category = "blessing" },
-	{ key = "BLESSING_SALVATION", names = { "Blessing of Salvation" }, category = "blessing" },
-	{ key = "BLESSING_FREEDOM", names = { "Blessing of Freedom", "Hand of Freedom" }, category = "blessing" },
-	{ key = "BLESSING_PROTECTION", names = { "Blessing of Protection", "Hand of Protection" }, category = "blessing" },
-	{ key = "BLESSING_SACRIFICE", names = { "Blessing of Sacrifice", "Hand of Sacrifice" }, category = "blessing" },
-	{ key = "BLESSING_SANCTUARY", names = { "Blessing of Sanctuary" }, category = "blessing", verify = true, removed = true },
+	{ key = "BLESSING_WISDOM", names = { "Blessing of Wisdom" }, category = "blessing", ids = { 19742 } },
+	{ key = "BLESSING_KINGS", names = { "Blessing of Kings" }, category = "blessing", verify = true, ids = { 20217 } },
+	{ key = "BLESSING_LIGHT", names = { "Blessing of Light" }, category = "blessing", ids = { 19977 } },
+	{ key = "BLESSING_SALVATION", names = { "Blessing of Salvation" }, category = "blessing", ids = { 1038 } },
+	{ key = "BLESSING_FREEDOM", names = { "Blessing of Freedom", "Hand of Freedom" }, category = "blessing", ids = { 1044 } },
+	{ key = "BLESSING_PROTECTION", names = { "Blessing of Protection", "Hand of Protection" }, category = "blessing", ids = { 1022 } },
+	{ key = "BLESSING_SACRIFICE", names = { "Blessing of Sacrifice", "Hand of Sacrifice" }, category = "blessing", ids = { 6940 } },
+	{ key = "BLESSING_SANCTUARY", names = { "Blessing of Sanctuary" }, category = "blessing", verify = true, removed = true, ids = { 20911 } },
 
 	-- Greater Blessings: unknown whether Forever has them
-	{ key = "GREATER_MIGHT", names = { "Greater Blessing of Might" }, category = "greaterBlessing", verify = true },
-	{ key = "GREATER_WISDOM", names = { "Greater Blessing of Wisdom" }, category = "greaterBlessing", verify = true },
-	{ key = "GREATER_KINGS", names = { "Greater Blessing of Kings" }, category = "greaterBlessing", verify = true },
-	{ key = "GREATER_LIGHT", names = { "Greater Blessing of Light" }, category = "greaterBlessing", verify = true },
-	{ key = "GREATER_SALVATION", names = { "Greater Blessing of Salvation" }, category = "greaterBlessing", verify = true },
+	{ key = "GREATER_MIGHT", names = { "Greater Blessing of Might" }, category = "greaterBlessing", verify = true, ids = { 25782 } },
+	{ key = "GREATER_WISDOM", names = { "Greater Blessing of Wisdom" }, category = "greaterBlessing", verify = true, ids = { 25894 } },
+	{ key = "GREATER_KINGS", names = { "Greater Blessing of Kings" }, category = "greaterBlessing", verify = true, ids = { 25898 } },
+	{ key = "GREATER_LIGHT", names = { "Greater Blessing of Light" }, category = "greaterBlessing", verify = true, ids = { 25890 } },
+	{ key = "GREATER_SALVATION", names = { "Greater Blessing of Salvation" }, category = "greaterBlessing", verify = true, ids = { 25895 } },
 
 	-- Auras
-	{ key = "AURA_DEVOTION", names = { "Devotion Aura" }, category = "aura" },
-	{ key = "AURA_RETRIBUTION", names = { "Retribution Aura" }, category = "aura" },
-	{ key = "AURA_CONCENTRATION", names = { "Concentration Aura" }, category = "aura" },
-	{ key = "AURA_FIRE", names = { "Fire Resistance Aura" }, category = "aura" },
-	{ key = "AURA_FROST", names = { "Frost Resistance Aura" }, category = "aura" },
-	{ key = "AURA_SHADOW", names = { "Shadow Resistance Aura" }, category = "aura" },
+	{ key = "AURA_DEVOTION", names = { "Devotion Aura" }, category = "aura", ids = { 465 } },
+	{ key = "AURA_RETRIBUTION", names = { "Retribution Aura" }, category = "aura", ids = { 7294 } },
+	{ key = "AURA_CONCENTRATION", names = { "Concentration Aura" }, category = "aura", ids = { 19746 } },
+	{ key = "AURA_FIRE", names = { "Fire Resistance Aura" }, category = "aura", ids = { 19891 } },
+	{ key = "AURA_FROST", names = { "Frost Resistance Aura" }, category = "aura", ids = { 19888 } },
+	{ key = "AURA_SHADOW", names = { "Shadow Resistance Aura" }, category = "aura", ids = { 19876 } },
 	{ key = "AURA_CRUSADER", names = { "Crusader Aura" }, category = "aura", verify = true },
-	{ key = "AURA_SANCTITY", names = { "Sanctity Aura" }, category = "aura", spec = "ret", verify = true },
+	{ key = "AURA_SANCTITY", names = { "Sanctity Aura" }, category = "aura", spec = "ret", verify = true, ids = { 20218 } },
 
 	-- Self buffs and procs
-	{ key = "RIGHTEOUS_FURY", names = { "Righteous Fury" }, category = "selfBuff" },
+	{ key = "RIGHTEOUS_FURY", names = { "Righteous Fury" }, category = "selfBuff", ids = { 25780 } },
 	-- Twist of Light's buff is "Echo of <Seal>" (seen 2026-11-26: Echo of Command
 	-- 1311703, Echo of Righteousness 1311704; 15 s, up to 3 stacks).
 	{ key = "TWIST_ECHO", names = { "Echo of Command", "Echo of Righteousness", "Echo of Justice", "Echo of Fury", "Echo" },
@@ -62,27 +65,27 @@ S.list = {
 	-- Ret talent that creates the Echo buffs (tooltip seen 2026-11-26).
 	{ key = "UNSEALED_WRATH", names = { "Unsealed Wrath" }, category = "talent", spec = "ret", verify = true },
 	-- Iron Creed is a 5-rank Protection talent; its buff name/duration are unverified.
-	{ key = "IRON_CREED", names = { "Iron Creed" }, category = "proc", spec = "prot", verify = true },
+	{ key = "IRON_CREED", names = { "Iron Creed" }, category = "proc", spec = "prot", verify = true, ids = { 1311034 } },
 
 	-- Abilities
-	{ key = "HOLY_STRIKE", names = { "Holy Strike" }, category = "ability", verify = true },
+	{ key = "HOLY_STRIKE", names = { "Holy Strike" }, category = "ability", verify = true, ids = { 679, 678 } },
 	{ key = "JUDGEMENT", names = { "Judgement" }, category = "ability", ids = { 20271 } },
-	{ key = "CONSECRATION", names = { "Consecration" }, category = "ability" },
+	{ key = "CONSECRATION", names = { "Consecration" }, category = "ability", ids = { 26573 } },
 	{ key = "HOLY_SHOCK", names = { "Holy Shock" }, category = "ability", spec = "holy", ids = { 1311606 } },
 	{ key = "DIVINE_FAVOR", names = { "Divine Favor" }, category = "ability", spec = "holy", ids = { 20216 } },
-	{ key = "LAY_ON_HANDS", names = { "Lay on Hands" }, category = "ability" },
-	{ key = "DIVINE_SHIELD", names = { "Divine Shield" }, category = "ability" },
-	{ key = "DIVINE_PROTECTION", names = { "Divine Protection" }, category = "ability" },
-	{ key = "HAMMER_OF_JUSTICE", names = { "Hammer of Justice" }, category = "ability" },
-	{ key = "HAMMER_OF_WRATH", names = { "Hammer of Wrath" }, category = "ability" },
-	{ key = "EXORCISM", names = { "Exorcism" }, category = "ability" },
-	{ key = "HOLY_WRATH", names = { "Holy Wrath" }, category = "ability" },
-	{ key = "REPENTANCE", names = { "Repentance" }, category = "ability", spec = "ret" },
-	{ key = "CLEANSE", names = { "Cleanse" }, category = "ability" },
-	{ key = "PURIFY", names = { "Purify" }, category = "ability" },
-	{ key = "DIVINE_INTERVENTION", names = { "Divine Intervention" }, category = "ability" },
-	{ key = "FLASH_OF_LIGHT", names = { "Flash of Light" }, category = "ability" },
-	{ key = "HOLY_LIGHT", names = { "Holy Light" }, category = "ability" },
+	{ key = "LAY_ON_HANDS", names = { "Lay on Hands" }, category = "ability", ids = { 633 } },
+	{ key = "DIVINE_SHIELD", names = { "Divine Shield" }, category = "ability", ids = { 642 } },
+	{ key = "DIVINE_PROTECTION", names = { "Divine Protection" }, category = "ability", ids = { 498 } },
+	{ key = "HAMMER_OF_JUSTICE", names = { "Hammer of Justice" }, category = "ability", ids = { 853 } },
+	{ key = "HAMMER_OF_WRATH", names = { "Hammer of Wrath" }, category = "ability", ids = { 24275 } },
+	{ key = "EXORCISM", names = { "Exorcism" }, category = "ability", ids = { 879 } },
+	{ key = "HOLY_WRATH", names = { "Holy Wrath" }, category = "ability", ids = { 2812 } },
+	{ key = "REPENTANCE", names = { "Repentance" }, category = "ability", spec = "ret", ids = { 20066 } },
+	{ key = "CLEANSE", names = { "Cleanse" }, category = "ability", ids = { 4987 } },
+	{ key = "PURIFY", names = { "Purify" }, category = "ability", ids = { 1152 } },
+	{ key = "DIVINE_INTERVENTION", names = { "Divine Intervention" }, category = "ability", ids = { 19752 } },
+	{ key = "FLASH_OF_LIGHT", names = { "Flash of Light" }, category = "ability", ids = { 19750 } },
+	{ key = "HOLY_LIGHT", names = { "Holy Light" }, category = "ability", ids = { 635, 639 } },
 
 	-- Talent-gated, presence unverified
 	-- Talents confirmed in Forever's talent tree (level 10 probe, 2026-09-24).

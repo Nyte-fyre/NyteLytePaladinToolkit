@@ -168,6 +168,11 @@ local function makeCell(parent, row, class)
 		if self.row.editable then
 			GameTooltip:AddLine(self.class and L["Click: next, Ctrl-click: previous, Shift-click: clear, right-click: player exceptions."]
 				or L["Click: next, Ctrl-click: previous, Shift-click: clear."], 0.7, 0.7, 0.7, true)
+			-- One choice means a click can't change anything: say why.
+			if self.row.paladin and #options(self.row.paladin, self.class == nil) <= 1 then
+				local r, g, b = Theme.RGBA("holy")
+				GameTooltip:AddLine(L["Only one choice so far: more appear here as this paladin learns them."], r, g, b, true)
+			end
 		else
 			local r, g, b = Theme.RGBA("dim")
 			GameTooltip:AddLine(L["In a raid, only this paladin or the raid leader/assistants can change it."], r, g, b, true)
