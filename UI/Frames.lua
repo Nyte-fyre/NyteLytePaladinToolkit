@@ -188,11 +188,13 @@ function Frames:ResetPositions()
 	if not nc then
 		return
 	end
+	-- every frame, including modules that are off in this spec (their mover
+	-- exists once registered; Refresh hides it again)
 	for _, module in ipairs(Presets.MODULES) do
-		if self.anchors[module] then
-			nc:ResetMover(moverID(module))
-		end
+		self:GetAnchor(module)
+		nc:ResetMover(moverID(module))
 	end
+	self:Refresh()
 	PK:Fire("PK_LAYOUT_CHANGED", nil, currentSpec())
 	PK:Print(L["frame positions and sizes reset for %s."]:format(PK.SpecProfile.LABELS[currentSpec()]))
 end

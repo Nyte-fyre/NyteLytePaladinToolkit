@@ -58,8 +58,11 @@ assert(P.Frames:IsLocked() and not P.NC.moversUnlocked, "locked")
 P.NC:SetMoverPosition("lyte:CooldownHUD", 12, -40)
 assert(P.profile.nyteMovers["lyte:CooldownHUD@holy"].x == 12, "position saved for this spec")
 assert(P.profile.nyteMovers["lyte:CooldownHUD@prot"] == nil, "other specs untouched")
+P.Config:SetModuleEnabled("TankKit", "holy", false)
+P.profile.nyteMovers["lyte:TankKit@holy"] = { x = 7, y = 7 }
 slash("reset")
 assert(P.NC:GetMoverPosition("lyte:CooldownHUD") == nil, "position back to the default")
+assert(P.profile.nyteMovers["lyte:TankKit@holy"] == nil, "reset includes frames that are off in this spec")
 assert(P.Frames:GetScale("SealTracker") == 0.8 and not (P.profile.nyteMovers or {})["lyte:SealTracker@holy"],
 	"Holy's smaller Seal Tracker is a per-set default, nothing saved")
 
