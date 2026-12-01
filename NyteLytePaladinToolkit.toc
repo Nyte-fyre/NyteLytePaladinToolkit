@@ -6,7 +6,7 @@
 ## X-License: MIT
 ## X-Website: https://github.com/Nyte-fyre/NyteLytePaladinToolkit
 ## X-Curse-Project-ID: 1710557
-## SavedVariables: NyteLytePaladinToolkitDB
+## SavedVariables: NyteLytePaladinToolkitDB, NyteLytePaladinToolkitBackup
 ## SavedVariablesPerCharacter: NyteLytePaladinToolkitCharDB
 ## IconTexture: Interface\Icons\Spell_Holy_HolyBolt
 

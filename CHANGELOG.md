@@ -9,6 +9,16 @@
   Paladin flavour (glows, max-stack highlights, the Seal bar).
 - Startup waits for NyteCore (`NyteCoreReady`); if a too-old NyteCore is
   running, the addon says so once and stays off.
+- Phase 2, settings: the options are now the **Paladin** tab of the shared
+  Nyte settings window (`/nyte`; `/ptk` and `/ptk config` open the same
+  tab), built from NyteCore's checkboxes, sliders and dropdowns. Frame sizes
+  are sliders, sounds are dropdowns. The page is no longer under
+  Options > AddOns.
+- Settings are stored through NyteCore's profiles, which every Nyte addon
+  shares (switch, copy, create and delete them in the Profiles tab). Your
+  saved settings carry over unchanged: on first load the old settings are
+  copied once to `NyteLytePaladinToolkitBackup`, each character keeps the
+  profile it used, and nothing old is deleted.
 
 ## 0.12.0
 

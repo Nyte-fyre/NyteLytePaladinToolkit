@@ -125,8 +125,9 @@ slash("show")
 slash("errors")
 slash("nonsense words")
 MOCK.fire("PLAYER_LOGOUT")
-assert(type(NyteLytePaladinToolkitCharDB) == "table" and NyteLytePaladinToolkitCharDB.profile == NyteLytePaladinToolkit.profile,
-  "character backup written on logout")
+assert(type(NyteLytePaladinToolkitCharDB) == "table" and type(NyteLytePaladinToolkitCharDB.backup) == "table"
+  and NyteLytePaladinToolkitCharDB.backup.specMode == NyteLytePaladinToolkit.profile.specMode,
+  "character backup written on logout (by NyteCore)")
 
 -- Walk the saved data: no secret value may be stored anywhere.
 local seen = {}
@@ -219,6 +220,63 @@ assert(_G.NyteLytePaladinToolkitBuffButton == nil, "nothing built")
 RESULT = { decision = "dormant (old NyteCore)" }
 """
 
+# Settings saved by 0.12.0 (before NyteCore) carry over with nothing lost.
+MIGRATION_CHECKS = r"""
+NyteLytePaladinToolkitDB = {
+  version = 5,
+  profileKeys = { ["Player-1-TESTER"] = "Raid", ["Player-1-ALT"] = "Default" },
+  profiles = {
+    Default = { specMode = "auto", locked = true },
+    Raid = { specMode = "prot", locked = true, cooldownLists = { holy = { "HOLY_SHOCK" } },
+      alerts = { sound = false, expiringThresholdSec = 45, sounds = { missing = "ALARM" } },
+      layout = { prot = { CooldownHUD = { point = "CENTER", x = 33, y = -77, scale = 1.25 } } },
+      blessing = { assignments = { Tester = { might = true } }, autoSuggest = false, refreshMinutes = 5 } },
+  },
+  meta = { loads = 275 }, errors = {}, logs = { oathLog = { 1, 2, 3 } },
+}
+NyteLytePaladinToolkitCharDB = { savedAt = 900, profileName = "Raid", profile = { specMode = "prot" } }
+MOCK.fire("ADDON_LOADED", "NyteLytePaladinToolkit")
+MOCK.fire("PLAYER_LOGIN")
+local P = NyteLytePaladinToolkit
+local db, acct = P.Config.ncdb, NyteLytePaladinToolkitDB
+assert(db and db.ready and db:GetProfileName() == "Raid", "character keeps its profile (" .. tostring(db and db:GetProfileName()) .. ")")
+local p = P.profile
+assert(p == db.profile and p.specMode == "prot", "settings carried over")
+assert(#p.cooldownLists.holy == 1, "edited list not refilled")
+assert(p.cooldownLists.prot and p.moduleSettings, "missing values filled")
+assert(p.alerts.sound == false and p.alerts.expiringThresholdSec == 45 and p.alerts.sounds.missing == "ALARM", "alerts kept")
+assert(p.layout.prot.CooldownHUD.x == 33 and p.layout.prot.CooldownHUD.scale == 1.25, "position and size kept")
+assert(p.blessing.autoSuggest == false and p.blessing.refreshMinutes == 5, "blessing settings kept")
+assert(acct.profileKeys["Player-1-TESTER"] == "Raid" and acct.profileKeys["Player-1-ALT"] == "Default", "old keys left in place")
+assert(acct.version == 5 and acct.nyteCoreMigration == 1, "migration stamped")
+assert(acct.chars[P.NC.CharKey()] == "Raid", "character mapped to NyteCore's key")
+assert(acct.meta.loads == 276 and acct.logs.oathLog[3] == 3, "diagnostics kept")
+local B = NyteLytePaladinToolkitBackup
+assert(B and B.version == 5 and B.profiles.Raid.alerts.expiringThresholdSec == 45 and B.profileKeys["Player-1-TESTER"] == "Raid",
+  "backup written before migrating")
+assert(B.profiles.Raid ~= acct.profiles.Raid, "backup is a copy")
+assert(NyteLytePaladinToolkitCharDB.profile.specMode == "prot" and NyteLytePaladinToolkitCharDB.backup, "old char backup kept, NyteCore's made")
+-- running the migration again changes nothing
+local takenAt = B.takenAt
+P.Config.PrepareForNyteCore(acct, NyteLytePaladinToolkitCharDB, P.NC.CharKey(), "Player-1-TESTER")
+assert(NyteLytePaladinToolkitBackup == B and B.takenAt == takenAt, "backup written once")
+assert(acct.chars[P.NC.CharKey()] == "Raid", "mapping unchanged")
+-- profile switch (every Nyte addon) and back
+local changed = 0
+P:On("PK_PROFILE_CHANGED", "mig", function() changed = changed + 1 end)
+assert(P.NC:SetProfileAll("Default"))
+assert(P.profile.specMode == "auto" and P.profile.cooldownLists.holy and #P.profile.cooldownLists.holy > 1, "switched to Default")
+assert(P.NC:SetProfileAll("Raid"))
+assert(P.profile.specMode == "prot" and #P.profile.cooldownLists.holy == 1, "back on Raid, nothing lost")
+assert(changed == 2, "profile change announced")
+-- reset: this addon only, back to defaults
+P.Config:ResetProfile()
+assert(P.profile.specMode == "auto" and P.profile.alerts.expiringThresholdSec == 120 and #P.profile.cooldownLists.holy > 1, "reset")
+MOCK.fire("PLAYER_LOGOUT")
+assert(NyteLytePaladinToolkitCharDB.backup.specMode == "auto", "character backup follows the profile")
+RESULT = { decision = "old settings migrated" }
+"""
+
 SCENARIOS = [
     ("forever-shaped client", []),
     ("no issecretvalue", ["MOCK_NO_SECRETS"]),
@@ -226,6 +284,7 @@ SCENARIOS = [
     ("account file lost, character backup restores", ["MOCK_CHAR_BACKUP"]),
     ("non-Paladin (Warrior): dormant", ["MOCK_CLASS_WARRIOR"]),
     ("NyteCore too old: dormant", ["MOCK_OLD_CORE"]),
+    ("0.12.0 settings migrate to NyteCore", ["MOCK_MIGRATION"]),
 ]
 
 
@@ -234,8 +293,9 @@ def main():
     for name, flags in SCENARIOS:
         try:
             lua = new_runtime(flags)
-            if "MOCK_CLASS_WARRIOR" in flags or "MOCK_OLD_CORE" in flags:
-                lua.execute(OLD_CORE_CHECKS if "MOCK_OLD_CORE" in flags else DORMANT_CHECKS)
+            if "MOCK_CLASS_WARRIOR" in flags or "MOCK_OLD_CORE" in flags or "MOCK_MIGRATION" in flags:
+                lua.execute(OLD_CORE_CHECKS if "MOCK_OLD_CORE" in flags
+                            else MIGRATION_CHECKS if "MOCK_MIGRATION" in flags else DORMANT_CHECKS)
                 r = lua.globals().RESULT
                 errors = lua.eval("#NyteLytePaladinToolkit.errorList + #MOCK.errorsRaised")
                 leaked = leaked_globals(lua)

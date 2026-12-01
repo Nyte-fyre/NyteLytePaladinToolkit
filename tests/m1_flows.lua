@@ -9,7 +9,9 @@ assert(P.NC and P.NC == _G.NyteCore and (P.NC.API or 0) >= P.NYTECORE_API_NEEDED
 assert(P.NC.embedded and P.NC.style and P.NC.StyleFrame, "embedded NyteCore with its style API")
 
 assert(NyteLytePaladinToolkitDB.version == P.Config.DB_VERSION, "db version")
-assert(NyteLytePaladinToolkitDB.profileKeys["Player-1-TESTER"] == "Default", "profile keyed by GUID")
+assert(NyteLytePaladinToolkitDB.chars[P.NC.CharKey()] == "Default", "profile chosen through NyteCore")
+assert(P.Config.ncdb and P.Config.ncdb.ready and P.profile == P.Config.ncdb.profile, "settings live in NyteCore's db")
+assert(P.NC.modules.lyte and P.NC.modules.lyte.title == "Paladin", "Paladin tab registered")
 assert(P.profile and P.profile.specMode == "auto", "default spec mode")
 
 -- Spec switching
@@ -58,16 +60,17 @@ slash("reset")
 assert(P.Config:GetLayout("holy", "CooldownHUD").y == -190, "layout reset to preset")
 
 -- Settings
-local before = MOCK.settingsOpened
+local before = P.Settings.openCount
 slash("")
 slash("config")
-assert(MOCK.settingsOpened == before + 2, "settings opened")
+assert(P.Settings.openCount == before + 2, "settings opened")
+assert(P.NC.modules.lyte.page, "Paladin page built")
 MOCK.combat = true
 slash("")
-assert(MOCK.settingsOpened == before + 2, "settings must not open in combat")
+assert(P.Settings.openCount == before + 2, "settings must not open in combat")
 MOCK.combat = false
 MOCK.fire("PLAYER_REGEN_ENABLED")
-assert(MOCK.settingsOpened == before + 3, "settings open after combat")
+assert(P.Settings.openCount == before + 3, "settings open after combat")
 P.Settings:Refresh()
 
 -- Module toggles

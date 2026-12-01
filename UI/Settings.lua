@@ -1,9 +1,9 @@
 local _, PK = ...
 
--- Settings panel (M1 skeleton): spec mode, per-spec module toggles, frame
--- lock/reset, and profile export/import/reset. Registered in the game's
--- Settings window (Options > AddOns) when the Settings API exists, otherwise
--- shown as a standalone window. Opened with /ptk.
+-- The "Paladin" tab of the shared Nyte settings window (NyteCore module
+-- "lyte"; /nyte, /ptk and /ptk config open it). Built from NyteCore widgets
+-- only. NyteCore re-reads every widget when the tab is shown; S:Refresh()
+-- redraws the open page after spec, profile, layout or setting changes.
 
 local Presets = PK.Presets
 local SP = PK.SpecProfile
@@ -11,11 +11,14 @@ local L = PK.L
 local S = {}
 PK.Settings = S
 
+S.MODULE_ID = "lyte"
+S.openCount = 0
 local SPECS = { "holy", "prot", "ret" }
 local MODE_BUTTONS = { "auto", "holy", "prot", "ret" }
+local W = 560 -- page width
 
-local panel, category, fallbackWindow
-local modeButtons, checkboxes, optionBoxes = {}, {}, {}
+local page
+local modeButtons, matrixLabels = {}, {}
 
 local function ms(module)
 	return PK.Config:GetModuleSettings(module)
@@ -141,16 +144,6 @@ local OPTIONS = {
 	end },
 }
 local statusText, lockButton, profileText, scaleHeader
-local scaleRows = {}
-local soundButtons = {}
-
-local function header(parent, text, y, x, width)
-	return PK.Theme.Header(parent, text, x or 16, y, width or 290)
-end
-
-local function button(parent, text, width, onClick)
-	return PK.Theme.Button(parent, text, width, onClick)
-end
 
 local function exportProfile()
 	local str, err = PK.Config:ExportProfile()
@@ -175,207 +168,204 @@ local function importProfile()
 		end)
 end
 
--- Adding a key is fine; never reassign the StaticPopupDialogs global itself (taint).
-local resetDialog = {
-	text = L["Reset all Paladin Toolkit settings in this profile to defaults?"],
-	button1 = L["Reset"],
-	button2 = L["Cancel"],
-	OnAccept = function()
-		PK.Config:ResetProfile()
-		PK:Print(L["profile reset to defaults."])
-	end,
-	timeout = 0,
-	whileDead = true,
-	hideOnEscape = true,
-}
-if StaticPopupDialogs then
-	StaticPopupDialogs.NLPT_RESET_PROFILE = resetDialog
+-- A button that runs action only on a second click within 3 seconds (the
+-- way NyteCore's Profiles tab confirms).
+local function confirmButton(parent, text, action, width)
+	local b
+	local function disarm()
+		b.armed = false
+		b:SetLabel(text)
+	end
+	b = PK.NC:CreateButton(parent, text, function()
+		if b.armed then
+			disarm()
+			action()
+		else
+			b.armed = true
+			b:SetLabel(L["Click again"])
+			C_Timer.After(3, function()
+				if b.armed then
+					disarm()
+				end
+			end)
+		end
+	end, width)
+	return b
 end
 
-local function Build()
-	panel = CreateFrame("Frame")
-	panel:SetSize(620, 720)
-	panel.name = PK.displayName
+local function soundItems()
+	local out = {}
+	for _, s in ipairs(PK.Sounds.LIST) do
+		out[#out + 1] = { value = s.key, text = s.label }
+	end
+	return out
+end
 
-	-- Everything lives in a scrolling area: the options list is taller than
-	-- the Settings window.
-	local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, 0)
-	scroll:SetPoint("BOTTOMRIGHT", -28, 0)
-	local content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(600, 1230)
-	scroll:SetScrollChild(content)
+local function Build(parent)
+	local NC = PK.NC
+	local st = NC.style
+	local y = 0
+	local function place(w, x, gap)
+		w:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, y)
+		y = y - (w:GetHeight() or 20) - (gap or st.gap)
+		return w
+	end
+	local function note(str)
+		local fs = NC:CreateText(parent, str, "small", "textDim")
+		fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+		fs:SetWidth(W)
+		fs:SetJustifyH("LEFT")
+		local h = fs.GetStringHeight and fs:GetStringHeight()
+		y = y - (type(h) == "number" and h > 0 and h or 14) - 10
+		return fs
+	end
+	local function section(str)
+		y = y - 6
+		return place(NC:CreateHeader(parent, str, W))
+	end
 
-	local title = PK.Theme.Title(content, PK.displayName, 16, -12)
-	local version = PK.Theme.Text(content, "", "small", "dim")
-	version:SetPoint("LEFT", title, "RIGHT", 8, 0)
-	version:SetText("v" .. PK.version)
+	local title = NC:CreateText(parent, PK.displayName .. "  " .. PK.Theme.Color("dim", "v" .. tostring(PK.version)))
+	title:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	y = y - 22
 
 	-- Spec mode
-	header(content, L["Spec"], -52)
+	section(L["Spec"])
 	for i, mode in ipairs(MODE_BUTTONS) do
-		local b = button(content, SP.LABELS[mode], 110, function()
+		local b = NC:CreateButton(parent, SP.LABELS[mode], function()
 			SP:SetMode(mode)
-		end)
-		b:SetPoint("TOPLEFT", 16 + (i - 1) * 116, -72)
+		end, 132)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", (i - 1) * (132 + st.gap), y)
 		modeButtons[mode] = b
 	end
-	statusText = PK.Theme.Text(content, "", "small", "text")
-	statusText:SetPoint("TOPLEFT", 16, -102)
-	statusText:SetWidth(580)
+	y = y - st.buttonHeight - st.gap
+	statusText = NC:CreateText(parent, "", "small")
+	statusText:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	statusText:SetWidth(W)
 	statusText:SetJustifyH("LEFT")
+	y = y - 18
 
 	-- Module matrix
-	header(content, L["Modules per spec"], -132, 16, 590)
+	section(L["Modules per spec"])
+	local COL_X, COL_W = 300, 90
 	for i, spec in ipairs(SPECS) do
-		local fs = PK.Theme.Text(content, "", "small", "text")
-		fs:SetPoint("TOPLEFT", 300 + (i - 1) * 90, -152)
-		fs:SetWidth(80)
-		fs:SetText(SP.LABELS[spec])
+		local fs = NC:CreateText(parent, SP.LABELS[spec], "small", "textDim")
+		fs:SetPoint("TOPLEFT", parent, "TOPLEFT", COL_X + (i - 1) * COL_W, y)
 	end
-	for row, module in ipairs(Presets.MODULES) do
-		local y = -170 - (row - 1) * 28
-		local label = PK.Theme.Text(content, "", nil, "text")
-		label:SetPoint("TOPLEFT", 24, y - 6)
-		label.module = module
-		checkboxes[module] = { label = label }
+	y = y - 16
+	for _, module in ipairs(Presets.MODULES) do
+		local label = NC:CreateText(parent, "")
+		label:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, y - 3)
+		label:SetWidth(COL_X - 16)
+		label:SetJustifyH("LEFT")
+		matrixLabels[module] = label
 		for i, spec in ipairs(SPECS) do
-			local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
-			cb:SetPoint("TOPLEFT", 318 + (i - 1) * 90, y)
-			cb:SetScript("OnClick", function(self)
-				PK.Config:SetModuleEnabled(module, spec, self:GetChecked())
-			end)
-			checkboxes[module][spec] = cb
+			local c = NC:CreateCheck(parent, "", function()
+				return PK.Config:IsModuleEnabled(module, spec)
+			end, function(v)
+				PK.Config:SetModuleEnabled(module, spec, v)
+			end, 24)
+			c:SetPoint("TOPLEFT", parent, "TOPLEFT", COL_X + (i - 1) * COL_W, y)
 		end
+		y = y - st.rowHeight - 4
 	end
 
 	-- Frames
-	local framesY = -170 - #Presets.MODULES * 28 - 16
-	header(content, L["Frames"], framesY)
-	lockButton = button(content, L["Unlock frames"], 150, function()
+	section(L["Frames"])
+	lockButton = NC:CreateButton(parent, L["Unlock frames"], function()
 		PK.Frames:ToggleLock()
-	end)
-	lockButton:SetPoint("TOPLEFT", 16, framesY - 20)
-	local reset = button(content, L["Reset layout"], 150, function()
+	end, 150)
+	lockButton:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	local reset = NC:CreateButton(parent, L["Reset layout"], function()
 		PK.Frames:ResetPositions()
-	end)
-	reset:SetPoint("LEFT", lockButton, "RIGHT", 8, 0)
-
-	-- Module options (right column)
-	local optX = 340
-	header(content, L["Options"], framesY, optX, 270)
-	for i, opt in ipairs(OPTIONS) do
-		local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
-		cb:SetPoint("TOPLEFT", optX - 4, framesY - 16 - (i - 1) * 22)
-		cb:SetSize(24, 24)
-		local label = PK.Theme.Text(content, "", "small", "text")
-		label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-		label:SetText(opt[1])
-		cb:SetScript("OnClick", function(self)
-			opt[3](self:GetChecked() and true or false)
-			PK:Fire("PK_SETTINGS_CHANGED")
-		end)
-		optionBoxes[i] = cb
-	end
-	local cdNote = PK.Theme.Text(content, "", "small", "dim")
-	cdNote:SetPoint("TOPLEFT", 16, framesY - 64 - 146)
-	cdNote:SetWidth(310)
-	cdNote:SetJustifyH("LEFT")
-	cdNote:SetText(L["Edit this spec's cooldown bar with /ptk cd (list, add, remove, reset)."])
+	end, 150)
+	reset:SetPoint("LEFT", lockButton, "RIGHT", st.gap, 0)
+	y = y - st.buttonHeight - st.gap
 
 	-- Frame sizes for the active spec (saved per spec, like positions).
-	local sizeY = framesY - 244
-	scaleHeader = header(content, L["Frame size"], sizeY)
-	for row, module in ipairs(Presets.MODULES) do
-		local y = sizeY - 22 - (row - 1) * 28
-		local label = PK.Theme.Text(content, "", "small", "text")
-		label:SetPoint("TOPLEFT", 24, y - 6)
-		label:SetText(Presets.SHORT_LABELS[module] or module)
-		local minus = button(content, "-", 26, function()
-			PK.Frames:NudgeScale(module, IsShiftKeyDown and IsShiftKeyDown() and -5 or -1)
-		end)
-		minus:SetPoint("TOPLEFT", 170, y)
-		local value = PK.Theme.Text(content, "", nil, "text")
-		value:SetPoint("LEFT", minus, "RIGHT", 4, 0)
-		value:SetWidth(48)
-		local plus = button(content, "+", 26, function()
-			PK.Frames:NudgeScale(module, IsShiftKeyDown and IsShiftKeyDown() and 5 or 1)
-		end)
-		plus:SetPoint("LEFT", value, "RIGHT", 4, 0)
-		scaleRows[module] = value
+	scaleHeader = section(L["Frame size"])
+	local half = (W - 20) / 2
+	for i, module in ipairs(Presets.MODULES) do
+		local col = (i - 1) % 2
+		local s = NC:CreateSlider(parent, Presets.SHORT_LABELS[module] or module, 50, 200, 5, function()
+			return math.floor(PK.Frames:GetScale(module) * 100 + 0.5)
+		end, function(v)
+			PK.Frames:SetScale(module, v / 100)
+		end, half)
+		s:SetPoint("TOPLEFT", parent, "TOPLEFT", col * (half + 20), y)
+		if col == 1 or i == #Presets.MODULES then
+			y = y - 32 - st.gap - 4
+		end
 	end
-	local sizeNote = PK.Theme.Text(content, "", "small", "dim")
-	sizeNote:SetPoint("TOPLEFT", 16, sizeY - 22 - #Presets.MODULES * 28 - 4)
-	sizeNote:SetWidth(310)
-	sizeNote:SetJustifyH("LEFT")
-	sizeNote:SetText(L["5% per click, 25% with Shift (50% to 200%). Or unlock frames and scroll the mouse wheel over a gold box."])
+	note(L["Percent of normal size, saved per spec. Shift + mouse wheel over a slider steps it; or unlock frames and scroll over a box."])
+
+	-- Options
+	section(L["Options"])
+	for _, opt in ipairs(OPTIONS) do
+		place(NC:CreateCheck(parent, opt[1], function()
+			return opt[2]() and true or false
+		end, function(v)
+			opt[3](v and true or false)
+			PK:Fire("PK_SETTINGS_CHANGED")
+		end, W), 0, 2)
+	end
+	y = y - 6
+	note(L["Edit this spec's cooldown bar with /ptk cd (list, add, remove, reset)."])
 
 	-- Sounds: which sound each warning plays.
-	local soundY = sizeY - 22 - #Presets.MODULES * 28 - 56
-	header(content, L["Sounds"], soundY)
-	for row, ev in ipairs(PK.Sounds.EVENTS) do
-		local y = soundY - 22 - (row - 1) * 28
-		local label = PK.Theme.Text(content, "", "small", "text")
-		label:SetPoint("TOPLEFT", 24, y - 6)
-		label:SetWidth(130)
-		label:SetJustifyH("LEFT")
-		label:SetText(ev.label)
-		local pick = button(content, "", 110, nil)
-		pick:SetPoint("TOPLEFT", 158, y)
-		pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		pick:SetScript("OnClick", function(_, mouseButton)
-			PK.Sounds:Preview(PK.Sounds:Cycle(ev.key, mouseButton == "RightButton" and -1 or 1))
-			S:Refresh()
-		end)
-		soundButtons[ev.key] = pick
-		local test = button(content, L["Test"], 48, function()
+	section(L["Sounds"])
+	for _, ev in ipairs(PK.Sounds.EVENTS) do
+		local dd = NC:CreateDropdown(parent, ev.label, soundItems, function()
+			return PK.Sounds:Get(ev.key).key
+		end, function(v)
+			PK.Sounds:Set(ev.key, v)
 			PK.Sounds:Preview(PK.Sounds:Get(ev.key))
-		end)
-		test:SetPoint("LEFT", pick, "RIGHT", 4, 0)
+		end, 330)
+		place(dd)
+		local test = NC:CreateButton(parent, L["Test"], function()
+			PK.Sounds:Preview(PK.Sounds:Get(ev.key))
+		end, 60)
+		test:SetPoint("LEFT", dd, "RIGHT", st.gap, 0)
 	end
-	local soundNote = PK.Theme.Text(content, "", "small", "dim")
-	soundNote:SetPoint("TOPLEFT", 16, soundY - 22 - #PK.Sounds.EVENTS * 28 - 4)
-	soundNote:SetWidth(310)
-	soundNote:SetJustifyH("LEFT")
-	soundNote:SetText(L["Click a sound to change it (right-click goes back). Whether each warning plays a sound at all is set in Options."]
+	note(L["Whether each warning plays a sound at all is set in Options."]
 		.. " " .. L["Own sounds: put custom1 ... custom5 (.ogg or .mp3) in Interface\\AddOns\\NyteLytePaladinToolkit_Sounds, then restart the game."])
 
 	-- Profile
-	local profileY = framesY - 64
-	header(content, L["Profile"], profileY)
-	profileText = PK.Theme.Text(content, "", "small", "text")
-	profileText:SetPoint("TOPLEFT", 16, profileY - 20)
-	local export = button(content, L["Export"], 100, exportProfile)
-	export:SetPoint("TOPLEFT", 16, profileY - 40)
-	local import = button(content, L["Import"], 100, importProfile)
-	import:SetPoint("LEFT", export, "RIGHT", 8, 0)
-	local resetProfile = button(content, L["Reset profile"], 208, function()
-		if StaticPopup_Show then
-			StaticPopup_Show("NLPT_RESET_PROFILE")
-		end
-	end)
-	resetProfile:SetPoint("TOPLEFT", export, "BOTTOMLEFT", 0, -6)
-	local note = PK.Theme.Text(content, "", "small", "dim")
-	note:SetPoint("TOPLEFT", 16, profileY - 104)
-	note:SetWidth(310)
-	note:SetJustifyH("LEFT")
-	note:SetText(L["Export your profile now and then: the Forever beta has a reported bug where saved settings can reset on a fresh client start. Type /ptk help for all commands."])
+	section(L["Profile"])
+	profileText = NC:CreateText(parent, "", "small")
+	profileText:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	profileText:SetWidth(W)
+	profileText:SetJustifyH("LEFT")
+	y = y - 18
+	local export = NC:CreateButton(parent, L["Export"], exportProfile, 100)
+	export:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	local import = NC:CreateButton(parent, L["Import"], importProfile, 100)
+	import:SetPoint("LEFT", export, "RIGHT", st.gap, 0)
+	local resetProfile = confirmButton(parent, L["Reset profile"], function()
+		PK.Config:ResetProfile()
+		PK:Print(L["profile reset to defaults."])
+	end, 130)
+	resetProfile:SetPoint("LEFT", import, "RIGHT", st.gap, 0)
+	local profiles = NC:CreateButton(parent, L["Profiles tab"], function()
+		NC:OpenSettings("profiles")
+	end, 120)
+	profiles:SetPoint("LEFT", resetProfile, "RIGHT", st.gap, 0)
+	y = y - st.buttonHeight - st.gap
+	note(L["Profiles are shared by every Nyte addon: switch, copy or create them in the Profiles tab. Reset profile only resets this addon's settings (click twice)."]
+		.. " " .. L["Export your profile now and then: the Forever beta has a reported bug where saved settings can reset on a fresh client start. Type /ptk help for all commands."])
 
-	panel:SetScript("OnShow", function()
-		S:Refresh()
-	end)
+	return -y + 20
 end
 
-function S:Refresh()
-	if not panel or not PK.profile then
+-- Redraws the labels and buttons that aren't NyteCore value widgets.
+local function refreshPage()
+	if not page or not PK.profile then
 		return
 	end
 	local d = SP:GetDecision()
 	local mode = PK.profile.specMode
-	-- The active mode uses the shared "selected" button state.
 	for m, b in pairs(modeButtons) do
 		b.nyteSelected = m == mode
-		b:SetText(m == mode and (PK.Theme.InlineIcon(PK.Theme.ICON, 12) .. " " .. SP.LABELS[m]) or SP.LABELS[m])
+		b:SetLabel(m == mode and (PK.Theme.InlineIcon(PK.Theme.ICON, 12) .. " " .. SP.LABELS[m]) or SP.LABELS[m])
 		if b.NyteRefresh then
 			b:NyteRefresh()
 		end
@@ -386,52 +376,47 @@ function S:Refresh()
 	else
 		statusText:SetText("")
 	end
-	for _, module in ipairs(Presets.MODULES) do
-		local row = checkboxes[module]
+	for module, label in pairs(matrixLabels) do
 		local built = PK.modules[module] ~= nil
-		row.label:SetText((Presets.MODULE_LABELS[module] or module) .. (built and "" or (" " .. PK.Theme.Color("dim", L["(coming soon)"]))))
-		for _, spec in ipairs(SPECS) do
-			row[spec]:SetChecked(PK.Config:IsModuleEnabled(module, spec))
-		end
+		label:SetText((Presets.MODULE_LABELS[module] or module)
+			.. (built and "" or (" " .. PK.Theme.Color("dim", L["(coming soon)"]))))
 	end
-	for i, opt in ipairs(OPTIONS) do
-		optionBoxes[i]:SetChecked(opt[2]() and true or false)
-	end
-	lockButton:SetText(PK.profile.locked and L["Unlock frames"] or L["Lock frames"])
-	for module, value in pairs(scaleRows) do
-		value:SetText(math.floor(PK.Frames:GetScale(module) * 100 + 0.5) .. "%")
-	end
-	if scaleHeader and scaleHeader.SetText and d then
-		scaleHeader:SetText(L["Frame size (%s)"]:format(SP.LABELS[d.spec]))
+	lockButton:SetLabel(PK.profile.locked and L["Unlock frames"] or L["Lock frames"])
+	if scaleHeader and scaleHeader.text and d then
+		scaleHeader.text:SetText(L["Frame size (%s)"]:format(SP.LABELS[d.spec]))
 	end
 	profileText:SetText(L["Current profile: |cffffffff%s|r"]:format(tostring(PK.Config:GetProfileName())))
-	for event, b in pairs(soundButtons) do
-		b:SetText(PK.Sounds:Get(event).label)
+end
+
+-- Called after anything the page shows changes: re-reads every widget when
+-- the Nyte window is open (NyteCore then calls refreshPage).
+function S:Refresh()
+	if not page then
+		return
 	end
+	if PK.NC and PK.NC.RefreshSettings then
+		PK.NC:RefreshSettings()
+	end
+	refreshPage()
 end
 
 local function register()
-	Build()
-	if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-		local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, panel, PK.displayName)
-		if ok and cat then
-			category = cat
-			pcall(Settings.RegisterAddOnCategory, category)
-			return
-		end
+	local ok, err = PK.NC:RegisterModule(S.MODULE_ID, {
+		title = "Paladin",
+		order = 30,
+		build = function(parent)
+			page = parent
+			return Build(parent)
+		end,
+		refresh = refreshPage,
+	}, PK.Config.ncdb)
+	if not ok then
+		PK:Print("couldn't add the settings tab: " .. tostring(err))
 	end
-	-- No Settings API: host the panel in a standalone window.
-	fallbackWindow = PK.Theme.CreateWindow("NyteLytePaladinToolkitSettings", PK.displayName, 650, 720)
-	fallbackWindow.titleText:Hide() -- the panel draws its own title
-	fallbackWindow.titleIcon:Hide()
-	panel:SetParent(fallbackWindow)
-	panel:SetPoint("TOPLEFT", 8, -8)
 end
 
+-- Opens the Nyte window on this addon's tab (after combat if needed).
 function S:Open()
-	if not panel then
-		return
-	end
 	if PK.Compat.InCombat() then
 		PK:Print(L["settings will open when combat ends."])
 		PK.CombatQueue:Run("openSettings", function()
@@ -439,15 +424,8 @@ function S:Open()
 		end)
 		return
 	end
-	if category then
-		local id = category.GetID and category:GetID() or category.ID
-		local ok = pcall(Settings.OpenToCategory, id)
-		if not ok then
-			PK:Print(L["couldn't open the settings window; use Options > AddOns > %s."]:format(PK.displayName))
-		end
-	elseif fallbackWindow then
-		fallbackWindow:Show()
-		S:Refresh()
+	if PK.NC and PK.NC:OpenSettings(S.MODULE_ID) then
+		S.openCount = S.openCount + 1
 	end
 end
 

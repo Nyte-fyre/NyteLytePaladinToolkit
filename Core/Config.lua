@@ -1,14 +1,17 @@
 local _, PK = ...
 
--- SavedVariables layout, per-character profiles, defaults, migration and
--- profile export/import.
+-- SavedVariables layout, profiles (through NyteCore's NewDB), defaults,
+-- migration and profile export/import.
 --
 -- NyteLytePaladinToolkitDB = {
---   version = 5,
---   profileKeys = { ["Char-Realm"] = "Default" },
+--   schema, chars = { ["Name - realm"] = profileName }, global = {},  -- NyteCore's
 --   profiles = { Default = { specMode, locked, modules, layout, cooldownLists, alerts, blessing } },
+--   version = 5, profileKeys = { [GUID] = profileName },  -- from before NyteCore, kept
+--   nyteCoreMigration = 1,
 --   meta, probe, probeCombat, errors, debugLog, debug  -- diagnostics, not part of profiles
 -- }
+-- NyteLytePaladinToolkitBackup: a one-time copy of the settings from before
+-- NyteCore. NyteLytePaladinToolkitCharDB: NyteCore's character backup.
 --
 -- Messages fired: PK_PROFILE_CHANGED (profile swapped, reset or imported),
 -- PK_MODULES_CHANGED (a module toggle changed), PK_LAYOUT_CHANGED.
@@ -181,116 +184,131 @@ function Config.UpgradeDefaultLists(profile)
 end
 
 -- Setup -------------------------------------------------------------------------------------
+--
+-- Settings live in NyteCore's NewDB: profiles are shared by every Nyte addon
+-- (switched together in the Profiles tab), and each addon keeps its own
+-- settings under the profile name. NyteCore uses the file layout this addon
+-- always had ({ profiles = { [name] = profile } }), so profiles carry over as
+-- they are. Two things move:
+--   * which profile a character uses: this addon keyed it by GUID
+--     (profileKeys); NyteCore keys it "Name - realm" (chars).
+--   * the character backup: this addon kept it in CharDB.profile; NyteCore
+--     keeps it in CharDB.backup.
+-- Old keys are never removed. Before the first NyteCore load the settings
+-- part of the file is copied to NyteLytePaladinToolkitBackup (once).
 
--- Which profile belongs to this character: keyed by GUID (names aren't
--- stable on Forever, and can be unavailable while the addon loads).
-local function characterKey()
-	local guid = PK.Compat.UnitGUID("player")
-	if guid then
-		return guid
+Config.NYTECORE_MIGRATION = 1 -- acct.nyteCoreMigration when done
+Config.SCHEMA = 1 -- NyteCore profile schema; steps up to DB_VERSION 5 are Config.Migrate
+
+-- Copies the settings (not the diagnostics) to the backup variable. Never
+-- overwrites an existing backup. Returns true when it wrote one.
+function Config.BackupLegacy(acct, char)
+	if type(NyteLytePaladinToolkitBackup) == "table" then
+		return false
 	end
-	local name = PK.Compat.UnitDisplayName("player")
-	local okR, realm = pcall(GetRealmName)
-	return (name or "Unknown") .. "-" .. (okR and realm or "Unknown")
+	NyteLytePaladinToolkitBackup = {
+		takenAt = time and time() or 0,
+		addonVersion = PK.version,
+		reason = "settings before the move to NyteCore",
+		version = acct.version,
+		profileKeys = deepCopy(acct.profileKeys),
+		profiles = deepCopy(acct.profiles),
+		character = type(char) == "table" and deepCopy(char) or nil,
+	}
+	return true
 end
-Config.CharacterKey = characterKey
 
-function Config:Init(db)
-	self.db = Config.Migrate(db)
-	self.charKey = characterKey()
-	local name = db.profileKeys[self.charKey] or "Default"
-	-- Forever's beta sometimes doesn't load the account-wide file at all. If
-	-- it came back empty but this character's backup file loaded, restore
-	-- the profile from it.
-	local backup = NyteLytePaladinToolkitCharDB
-	if PK.svState and not PK.svState.existedAtLoad and type(backup) == "table" and type(backup.profile) == "table" then
-		name = type(backup.profileName) == "string" and backup.profileName or name
-		db.profiles[name] = Config.DeepCopy(backup.profile)
+-- Gets the saved variables ready for NewDB. Runs at every login before the
+-- db binds; running it again changes nothing.
+--   acct: NyteLytePaladinToolkitDB, char: NyteLytePaladinToolkitCharDB,
+--   coreKey: NyteCore's key for this character (nil on cores without one),
+--   guid: this character's GUID (the old key).
+function Config.PrepareForNyteCore(acct, char, coreKey, guid)
+	if type(acct) ~= "table" then
+		return
+	end
+	if type(acct.profiles) ~= "table" then
+		-- fresh install (or the account file didn't load): NewDB builds it.
+		-- Nothing old to back up or migrate.
+		if acct.version == nil then
+			acct.version = DB_VERSION
+		end
+	else
+		if (tonumber(acct.nyteCoreMigration) or 0) < Config.NYTECORE_MIGRATION then
+			Config.BackupLegacy(acct, char)
+		end
+		Config.Migrate(acct) -- older pre-NyteCore steps; nothing to do at version 5
+		-- This character's profile: carry the GUID entry over to NyteCore's key.
+		local keys = acct.profileKeys
+		local old = type(keys) == "table" and guid and keys[guid]
+		if coreKey and type(old) == "string" and type(acct.profiles[old]) == "table" then
+			if type(acct.chars) ~= "table" then
+				acct.chars = {}
+			end
+			if acct.chars[coreKey] == nil then
+				acct.chars[coreKey] = old
+			end
+		end
+	end
+	if (tonumber(acct.nyteCoreMigration) or 0) < Config.NYTECORE_MIGRATION then
+		acct.nyteCoreMigration = Config.NYTECORE_MIGRATION
+	end
+	-- The old character backup becomes NyteCore's (used if the account file
+	-- fails to load). The old copy stays where it was.
+	if type(char) == "table" and char.backup == nil and type(char.profile) == "table" then
+		char.backup = deepCopy(char.profile)
+	end
+end
+
+-- Defaults are filled here, not by NewDB: NyteCore's merge would refill
+-- entries removed from lists (cooldown lists, Tank Kit spells), while this
+-- one treats a list as one value.
+local function adopt(db)
+	PK.profile = fillDefaults(db.profile, Config.BuildDefaults())
+	Config.profileName = db.profileName
+end
+
+-- Called from startup once NyteCore is ready.
+function Config:Bind(NC)
+	local guid = PK.Compat.UnitGUID("player")
+	local coreKey = type(NC.CharKey) == "function" and NC.CharKey() or nil
+	Config.PrepareForNyteCore(NyteLytePaladinToolkitDB, NyteLytePaladinToolkitCharDB, coreKey, guid)
+	local db = NC:NewDB("NyteLytePaladinToolkit", {}, { schema = Config.SCHEMA, migrations = {} })
+	self.ncdb = db
+	db:RegisterCallback(function(_, event)
+		adopt(db)
+		if event ~= "rename" then
+			PK:Fire("PK_PROFILE_CHANGED")
+		end
+	end)
+	db:OnReady(adopt)
+	if db.restoredFromCharacter and PK.svState then
 		PK.svState.restoredFromCharacter = true
 	end
-	self:SetProfile(name, true)
+	return db
 end
 
--- Copies the current profile into the per-character file on every save
--- (logout and /reload), as a second copy that the beta bug may spare.
-function Config:SaveCharacterBackup()
-	if not PK.profile then
-		return
-	end
-	NyteLytePaladinToolkitCharDB = {
-		savedAt = time(),
-		profileName = self.profileName,
-		profile = PK.profile,
-	}
-end
-
--- At login the GUID is always known; move the character's profile mapping
--- from a provisional (name-based or "Unknown") key to it.
-function Config:ResolveCharacter()
-	local key = characterKey()
-	if not self.db or key == self.charKey then
-		return
-	end
-	local old = self.charKey
-	local profile = self.db.profileKeys[key] or self.profileName or "Default"
-	if old and old:find("^Unknown%-") then
-		self.db.profileKeys[old] = nil
-	end
-	self.charKey = key
-	self.db.profileKeys[key] = profile
-	if profile ~= self.profileName then
-		self:SetProfile(profile, true)
-	end
-end
-
--- At login the GUID is always known; move the character's profile mapping
--- from a provisional (name-based or "Unknown") key to it.
-function Config:ResolveCharacter()
-	local key = characterKey()
-	if not self.db or key == self.charKey then
-		return
-	end
-	local old = self.charKey
-	local profile = self.db.profileKeys[key] or self.profileName or "Default"
-	if old and old:find("^Unknown%-") then
-		self.db.profileKeys[old] = nil
-	end
-	self.charKey = key
-	self.db.profileKeys[key] = profile
-	if profile ~= self.profileName then
-		self:SetProfile(profile, true)
-	end
-end
-
--- Switches this character to profile `name`, creating it from defaults if new.
-function Config:SetProfile(name, silent)
-	local db = self.db
-	db.profileKeys[self.charKey] = name
-	db.profiles[name] = fillDefaults(db.profiles[name] or {}, Config.BuildDefaults())
-	self.profileName = name
-	PK.profile = db.profiles[name]
-	if not silent then
-		PK:Fire("PK_PROFILE_CHANGED")
-	end
-end
+-- Until NyteCore is ready (PLAYER_LOGIN) PK.profile is a plain defaults
+-- table, so nothing reading it early can fail. Nothing written to it is kept.
+PK:On("PK_DB_READY", Config, function()
+	PK.profile = Config.BuildDefaults()
+end)
 
 function Config:GetProfileName()
-	return self.profileName
+	return self.ncdb and self.ncdb:GetProfileName() or self.profileName
 end
 
 function Config:ListProfiles()
-	local names = {}
-	for name in pairs(self.db.profiles) do
-		names[#names + 1] = name
-	end
-	table.sort(names)
-	return names
+	return self.ncdb and self.ncdb:ListProfiles() or {}
+end
+
+-- Switches this addon only (the Profiles tab switches every Nyte addon).
+function Config:SetProfile(name)
+	return self.ncdb:SetProfile(name)
 end
 
 function Config:ResetProfile()
-	self.db.profiles[self.profileName] = Config.BuildDefaults()
-	PK.profile = self.db.profiles[self.profileName]
-	PK:Fire("PK_PROFILE_CHANGED")
+	return self.ncdb:ResetProfile()
 end
 
 -- Modules -----------------------------------------------------------------------------------
@@ -363,13 +381,21 @@ function Config:GetModuleSettings(module)
 end
 
 -- Export / import ------------------------------------------------------------------------------
+-- (Moves to NyteCore's Profiles tab in phase 4; old strings stay readable.)
 
 function Config:ExportProfile()
-	return PK.Serializer.Encode(PK.profile)
+	local out = {}
+	for k, v in pairs(PK.profile) do
+		if k ~= "_schema" and k ~= "nyteMovers" then
+			out[k] = v
+		end
+	end
+	return PK.Serializer.Encode(out)
 end
 
--- Replaces the current profile with an imported string.
--- Returns true, or false and a user-readable reason.
+-- Replaces the current profile's settings with an imported string (in place,
+-- so NyteCore's db keeps the same table; frame positions kept by NyteCore
+-- stay). Returns true, or false and a user-readable reason.
 function Config:ImportProfile(str)
 	local tbl, err = PK.Serializer.Decode(str)
 	if not tbl then
@@ -383,16 +409,16 @@ function Config:ImportProfile(str)
 	if not PK.SpecDecision.IsSpec(clean.specMode) and clean.specMode ~= "auto" then
 		clean.specMode = nil
 	end
-	self.db.profiles[self.profileName] = fillDefaults(clean, defaults)
-	PK.profile = self.db.profiles[self.profileName]
+	fillDefaults(clean, defaults)
+	local p = PK.profile
+	for k in pairs(p) do
+		if k ~= "_schema" and k ~= "nyteMovers" then
+			p[k] = nil
+		end
+	end
+	for k, v in pairs(clean) do
+		p[k] = v
+	end
 	PK:Fire("PK_PROFILE_CHANGED")
 	return true
 end
-
-PK:On("PK_DB_READY", Config, function(_, _, db)
-	Config:Init(db)
-end)
-
-PK:RegisterEvent("PLAYER_LOGOUT", Config, function()
-	Config:SaveCharacterBackup()
-end)

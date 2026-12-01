@@ -82,7 +82,7 @@ addon follows Blizzard's rules:
 
 | Command | What it does |
 |---|---|
-| `/ptk` | Open settings (Options > AddOns) |
+| `/ptk` | Open settings (the Paladin tab of the Nyte window; `/nyte` opens it too) |
 | `/ptk auto` / `holy` / `prot` / `ret` | Choose the spec mode |
 | `/ptk spec` | Show the active spec and what Auto detected |
 | `/ptk unlock` / `lock` / `reset` | Move frames, lock them, reset positions for this spec |

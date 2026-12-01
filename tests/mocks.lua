@@ -310,6 +310,10 @@ function MOCK.runTimers(includeLong)
 end
 
 C_AddOns = {
+	-- tests fire ADDON_LOADED before anything asks
+	IsAddOnLoaded = function()
+		return true, true
+	end,
 	GetAddOnMetadata = function(_, field)
 		return field == "Version" and "0.0.1" or nil
 	end,

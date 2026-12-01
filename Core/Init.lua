@@ -415,12 +415,8 @@ function startup()
 	local _, class = UnitClass("player")
 	PK.playerClass = class
 	PK.isPaladin = class == "PALADIN"
-	if PK.Config and PK.Config.ResolveCharacter then
-		PK.Config:ResolveCharacter()
-	end
-	if PK.Config and PK.Config.ResolveCharacter then
-		PK.Config:ResolveCharacter()
-	end
+	-- Settings and profiles through NyteCore (migrates the old file once).
+	PK.Config:Bind(PK.NC)
 	for _, name in ipairs(PK.moduleOrder) do
 		if PK.modules[name].alwaysOn then
 			PK:EnableModule(name)
@@ -431,11 +427,8 @@ function startup()
 	-- Forever's beta can start the client without loading saved settings
 	-- (confirmed 2026-09-24: existedAtLoad was false after a full restart).
 	-- Say so, instead of letting a reset setup look like an addon bug.
-	if PK.svState and PK.svState.restoredFromCharacter then
-		C_Timer.After(6, function()
-			PK:Print(L["your settings didn't load (Forever beta bug), so they were restored from this character's backup."])
-		end)
-	elseif PK.svState and not PK.svState.existedAtLoad then
+	-- (A restore from the character backup is announced by NyteCore.)
+	if PK.svState and not PK.svState.existedAtLoad and not PK.svState.restoredFromCharacter then
 		C_Timer.After(6, function()
 			PK:Print(L["no saved settings were found, so defaults are in use. First time? Welcome, type /ptk to set up. If you had settings before, Forever's beta sometimes doesn't load them after a full restart: restore yours with /ptk import (paste a string from /ptk export)."])
 		end)
