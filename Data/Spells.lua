@@ -132,8 +132,9 @@ function S.IndexSpellbook(book)
 	return index
 end
 
--- Names to look the entry up by: the client's own name for each known ID
--- (so German, French, ... clients match), then the English names.
+-- Names to look the entry up by: the English names, then the client's own
+-- name for each ID (so Spanish, German, ... clients match). English first:
+-- on an English client a wrong ID can then never pick the wrong spell.
 function S.LookupNames(entry)
 	local names, seen = {}, {}
 	local function add(n)
@@ -142,11 +143,11 @@ function S.LookupNames(entry)
 			names[#names + 1] = n
 		end
 	end
-	for _, id in ipairs(entry.ids or {}) do
-		add(PK.Compat.GetSpellName(id))
-	end
 	for _, n in ipairs(entry.names) do
 		add(n)
+	end
+	for _, id in ipairs(entry.ids or {}) do
+		add(PK.Compat.GetSpellName(id))
 	end
 	return names
 end

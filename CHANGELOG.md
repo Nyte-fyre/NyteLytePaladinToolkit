@@ -1,45 +1,35 @@
 # Changelog
 
-## Unreleased (NyteCore retrofit)
+## 0.13.0
 
-- Phase 1, style: the Toolkit now embeds NyteCore (`Libs/NyteCore`, the
-  shared Nyte UI library) and uses its look everywhere: flat dark windows
-  with 1 px borders, the purple suite accent, the shared font, buttons with
-  hover/pressed states, and the standard icon trim. Gold stays only as a
-  Paladin flavour (glows, max-stack highlights, the Seal bar).
-- Startup waits for NyteCore (`NyteCoreReady`); if a too-old NyteCore is
-  running, the addon says so once and stays off.
-- Phase 2, settings: the options are now the **Paladin** tab of the shared
-  Nyte settings window (`/nyte`; `/ptk` and `/ptk config` open the same
-  tab), built from NyteCore's checkboxes, sliders and dropdowns. Frame sizes
-  are sliders, sounds are dropdowns. The page is no longer under
-  Options > AddOns.
-- Settings are stored through NyteCore's profiles, which every Nyte addon
-  shares (switch, copy, create and delete them in the Profiles tab). Your
-  saved settings carry over unchanged: on first load the old settings are
-  copied once to `NyteLytePaladinToolkitBackup`, each character keeps the
-  profile it used, and nothing old is deleted.
-- Phase 3, movers: every frame (Buff Sentinel, Seal Tracker, cooldown bar,
-  buff button, Tank Kit) is a shared Nyte mover. `/ptk unlock`, `/nyte
-  unlock` and the Movers tab unlock every Nyte addon's frames at once, with
-  NyteCore's grid, snapping, arrow-key nudging and right-click reset.
-  Positions and sizes are still saved per spec and carried over exactly; the
-  mouse wheel over a box still resizes it, and clicking two cooldown icons
-  still reorders the bar while unlocked.
-- Phase 4, sharing: export and import use NyteCore's strings (a version
-  header and a clear message for damaged strings), the same as the Profiles
-  tab's Share section; an export now includes frame positions. `/ptk export`
-  and `/ptk import` still work, import has a Check button that says how many
-  settings would change, and strings from older versions (`NLPT:1:...`)
-  still import, with their frame layout.
-- Needs NyteCore 0.8.0 (bundled).
-- Fixed: on non-English clients most spells weren't found (only a few had a
-  spell ID to look up the game's own name), so the Blessing grid only
-  offered Might. Every spell now has an ID. Thanks to the Spanish player who
+The Toolkit now runs on **NyteCore**, the shared library of the Nyte addons
+(bundled, nothing extra to install). Your settings, profiles and frame
+positions carry over as they are.
+
+- New look: flat dark windows, one font, the same buttons and icon trim as
+  the other Nyte addons. Gold stays as the Paladin touch (glows, full
+  stacks, the Seal bar).
+- Settings are the **Paladin** tab of the Nyte window. `/ptk` (or `/nyte`)
+  opens it. Frame sizes are sliders and warning sounds are dropdowns. The
+  page is no longer under Options > AddOns.
+- Profiles are shared by every Nyte addon: switch, copy, create or delete
+  them in the **Profiles** tab.
+- Moving frames: `/ptk unlock` (or `/nyte unlock`) unlocks every Nyte
+  frame at once, with a grid, snapping, arrow keys to nudge and right-click
+  to reset. Positions and sizes are still saved per spec, the mouse wheel
+  over a box still resizes it, and clicking two cooldown icons still swaps
+  them.
+- Sharing: `/ptk export` and `/ptk import` use the new Nyte strings, which
+  include frame positions. Import has a **Check** button that says how many
+  settings would change. Strings from older versions still import.
+- Your old settings are copied once to a backup inside the settings file
+  before anything moves, and nothing old is deleted.
+- Fixed: on non-English clients most spells weren't recognised, so the
+  Blessing grid only offered Might. Thanks to the Spanish player who
   reported it.
 - Fixed: two-part names ("Luss Labal") were cut to the first part in the
   probe's addon-message test.
-- The Blessing grid tooltip says so when a cell has only one choice (a
+- The Blessing grid tooltip now says when a cell has only one choice (a
   click can't change it until that paladin learns more Blessings).
 
 ## 0.12.0

@@ -16,6 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADDON = "NyteLytePaladinToolkit"
 INCLUDE_DIRS = ["Core", "Logic", "Data", "Services", "UI", "Modules", "Locales"]
 INCLUDE_FILES = [ADDON + ".toc", "Bindings.xml", "LICENSE", "README.md", "CHANGELOG.md"]
+# The embedded NyteCore (Libs/NyteCore, a local checkout of the tag .pkgmeta
+# pins): its runtime files, minus what NyteCore's own .pkgmeta ignores.
+CORE = "Libs/NyteCore"
+CORE_SKIP = {"tests", "tools", "docs", "private", ".git"}
 
 
 def toc_version():
@@ -39,6 +43,12 @@ def main():
             for n in sorted(names):
                 if n.endswith((".lua", ".xml")):
                     files.append(os.path.relpath(os.path.join(dirpath, n), ROOT).replace("\\", "/"))
+    core = os.path.join(ROOT, CORE)
+    for dirpath, dirs, names in os.walk(core):
+        dirs[:] = [d for d in dirs if d not in CORE_SKIP]
+        for n in sorted(names):
+            if n.endswith((".lua", ".xml", ".toc")) or n in ("LICENSE", "README.md", "CHANGELOG.md"):
+                files.append(os.path.relpath(os.path.join(dirpath, n), ROOT).replace("\\", "/"))
     missing = [f for f in toc_files() if f not in files]
     if missing:
         sys.exit("TOC lists files that aren't packaged: " + ", ".join(missing))
