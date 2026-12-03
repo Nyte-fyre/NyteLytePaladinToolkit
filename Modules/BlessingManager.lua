@@ -503,7 +503,8 @@ function M:UpdateButton()
 		if needing == 0 then
 			M:SetPulse(false)
 		end
-		M.next = target and { name = target.name, class = target.class, key = key, left = left, reason = reason }
+		M.next = target and { name = target.name, class = target.class, key = key, left = left, reason = reason,
+			hidden = target.hidden }
 		M:SetQueue(B.BuildQueue(eff, me(), members, now, refreshSec, settings().refreshLowest, QUEUE_MAX))
 		if target then
 			local spell, icon = blessingSpell(key)
@@ -563,7 +564,9 @@ function M:Members(eff)
 		local spell = key and blessingSpell(key)
 		if spell then
 			members[#members + 1] = {
-				unit = m.unit, name = m.name, class = m.class, guid = m.guid, buffs = m.buffs,
+				unit = m.unit, name = m.name, class = m.class, guid = m.guid,
+				-- guess: battlegrounds only (what you cast there yourself)
+				buffs = m.buffs or m.guess, hidden = m.buffs == nil and m.guess ~= nil, triedAt = m.triedAt,
 				usable = m.usable and Roster:InRange(spell, m.unit) ~= false,
 			}
 		end
@@ -621,7 +624,8 @@ function M:UpdateButtonText()
 	if PK.Compat.InCombat() then
 		local q = self:CombatNext()
 		if q ~= false then
-			n = q and { name = q.member.name, class = q.member.class, key = q.key, left = q.left, reason = q.reason }
+			n = q and { name = q.member.name, class = q.member.class, key = q.key, left = q.left, reason = q.reason,
+				hidden = q.member.hidden }
 		end
 	end
 	if not n then
@@ -635,7 +639,9 @@ function M:UpdateButtonText()
 		classIcon:Hide()
 	end
 	local status
-	if n.reason == "missing" then
+	if n.reason == "missing" and n.hidden then
+		status = Theme.Color("dim", L["not blessed yet"])
+	elseif n.reason == "missing" then
 		status = Theme.Color("alarm", L["missing"])
 	elseif n.reason == "expiring" then
 		status = Theme.Color("gold", L["%s left"]:format(formatLeft(n.left)))
@@ -699,6 +705,9 @@ local function buildButton()
 	end
 	button:RegisterForClicks(down and "AnyDown" or "AnyUp")
 	installCycling(anchor)
+	button:SetScript("PostClick", function(self)
+		M:OnPress(self:GetAttribute("unit"))
+	end)
 	button.icon = button:CreateTexture(nil, "ARTWORK")
 	button.icon:SetAllPoints()
 	button.icon:SetTexture(Theme.ICON_BLESSING)
@@ -753,6 +762,10 @@ local function buildButton()
 		GameTooltip:AddLine(settings().refreshLowest
 			and L["One press = one cast. Missing Blessings come first, then ones about to run out, then the lowest timer."]
 			or L["One press = one cast. Missing Blessings come first, then ones about to run out."], 0.7, 0.7, 0.7, true)
+		if M.next and M.next.hidden then
+			local r, g, b = Theme.RGBA("holy")
+			GameTooltip:AddLine(L["Battleground: the game hides everyone's buffs, so this goes by your own casts."], r, g, b, true)
+		end
 		if M.missingNames and #M.missingNames > 0 then
 			local r, g, b = Theme.RGBA("accentLight")
 			GameTooltip:AddLine(L["Need it: %s"]:format(table.concat(M.missingNames, ", ")), r, g, b, true)
@@ -848,9 +861,59 @@ local function memberByName(name)
 	return nil
 end
 
+-- Battlegrounds: remember who the press was for. If no cast follows within
+-- two seconds (line of sight, range), the next person gets a turn.
+function M:OnPress(unit)
+	local m = unit and PK.Compat.InPvPMatch() and Roster:FindUnit(unit)
+	if not m then
+		return
+	end
+	-- mashing on the same person keeps the first press's two seconds
+	if self.press and (self.press.member.guid or self.press.member.name) == (m.guid or m.name) then
+		return
+	end
+	local press = { member = m }
+	self.press = press
+	C_Timer.After(2, function()
+		if M.press == press then
+			M.press = nil
+			-- the roster may have been rescanned meanwhile
+			Roster:NoteTried(Roster:Find(m.guid or m.name) or m)
+			log("pressNoCast", { target = m.name, unit = unit })
+			M:UpdateButton()
+		end
+	end)
+end
+
+-- The battleground version of OnBlessingCast: buffs stay hidden, so the cast
+-- itself is the only record.
+function M:OnBattlegroundCast(key, target, greater)
+	local press = self.press
+	self.press = nil
+	local m = memberByName(target and target:match("^([^%-]+)")) or (press and press.member)
+	log("pvpCast", { key = key, target = target, matched = m and m.name or nil })
+	if not m then
+		return
+	end
+	for _, other in ipairs(Roster.members) do
+		if (other.guid or other.name) == (m.guid or m.name) or (greater and other.class == m.class) then
+			Roster:NoteGiven(other, key, GetTime() + BLESSING_DURATION)
+		end
+	end
+	if PK.Compat.InCombat() then
+		self:RefreshCombatText()
+	else
+		self:UpdateButton()
+	end
+end
+
 -- One of your Blessings landed. In combat the group's buffs can't be read,
 -- so assume it's on them for the full hour until the next scan says.
 function M:OnBlessingCast(key, target, greater)
+	if PK.Compat.InPvPMatch() then
+		self:OnBattlegroundCast(key, target, greater)
+		return
+	end
 	if not PK.Compat.InCombat() then
 		return -- out of combat the next scan reads the real buff
 	end
@@ -927,6 +990,19 @@ function M:OnEnable()
 		M:UpdateButton()
 	end
 	PK:On("PK_ROSTER_UPDATED", self, function()
+		-- Once per match: what the game lets us read (checked from disk).
+		local pvp = PK.Compat.InPvPMatch()
+		if pvp and not M.pvpLogged and #Roster.members > 1 then
+			M.pvpLogged = true
+			local hidden = 0
+			for _, m in ipairs(Roster.members) do
+				hidden = hidden + (m.guess and 1 or 0)
+			end
+			log("pvpScan", { members = #Roster.members, hidden = hidden, secret = PK.Compat.AurasAreSecret(),
+				err = hidden > 0 and tostring(Roster.lastReadError):sub(1, 120) or nil })
+		elseif not pvp then
+			M.pvpLogged = nil
+		end
 		local grouped = inGroup()
 		if grouped and not wasInGroup then
 			M:SendHello(true)
@@ -941,7 +1017,7 @@ function M:OnEnable()
 		if awaitingPostCombat and not PK.Compat.InCombat() then
 			awaitingPostCombat = false
 			local now = M.needingCount or 0
-			if settings().postCombatAlert and now > preCombatNeeding then
+			if settings().postCombatAlert and now > preCombatNeeding and not PK.Compat.InPvPMatch() then
 				M:SetPulse(true)
 				PK:Print(PK.Theme.Color("gold", L["After combat:"] .. " ")
 					.. L["%d need your Blessing: %s"]:format(now, table.concat(M.missingNames or {}, ", ")))
@@ -1035,6 +1111,11 @@ function M:PrintReport(reason)
 		return
 	end
 	Roster:Scan()
+	local mine = Roster:FindUnit("player") or Roster.members[1]
+	if mine and mine.guess then
+		PK:Print(L["Battleground: the game hides everyone's buffs, so this goes by your own casts."])
+		return
+	end
 	local minutes = settings().prepullMinutes or 10
 	local missing, expiring = B.Report(self:Effective(), me(), self:Members(self:Effective()), GetTime(), minutes * 60)
 	local label = Theme.Color("gold", (reason or L["Blessings"]) .. ": ")

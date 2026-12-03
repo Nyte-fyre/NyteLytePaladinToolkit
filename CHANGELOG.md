@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1
+
+- Fixed: the buff button did nothing in battlegrounds ("All blessed"). The
+  game hides everyone's buffs there, so the button now goes by your own
+  casts: it blesses each person in range once, skips to the next one if a
+  cast doesn't go off, and comes back to anyone who died.
+- Fixed: Blessing sync used the wrong chat channel in battleground and
+  group-finder groups.
+
 ## 0.13.0
 
 The Toolkit now runs on **NyteCore**, the shared library of the Nyte addons

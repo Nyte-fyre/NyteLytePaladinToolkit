@@ -10,6 +10,10 @@ local _, PK = ...
 local Compat = PK.Compat
 local Secrets = PK.Secrets
 local Roster = { members = {}, paladins = {} }
+-- Battlegrounds hide everyone's buffs, so there the buff button goes by your
+-- own casts: given[id][key] = expiration, tried[id] = last press that didn't
+-- turn into a cast. Only used in a PvP match (see Compat.InPvPMatch).
+local given, tried = {}, {}
 PK.Roster = Roster
 
 -- "Blessing of Might" / "Greater Blessing of Might" -> "BLESSING_MIGHT"
@@ -75,17 +79,18 @@ end
 
 -- Blessings on a unit as { key = expirationTime } (0 = no expiry), or nil
 -- if the unit's buffs can't be read. Second return: your own Oath of Light
--- on them as { expirationTime, duration, spellID }, if any.
+-- on them as { expirationTime, duration, spellID }, if any. Third (only when
+-- the first is nil): the Blessings that could be read.
 local function readBlessings(unit, nameMap, oaths)
 	local list, _, err = Compat.GetAuras(unit, "HELPFUL")
-	if err then
-		return nil
-	end
 	local set, oath = {}, nil
+	local unreadable = err ~= nil
+	Roster.lastReadError = err or Roster.lastReadError
 	for _, a in ipairs(list) do
 		local name = Secrets.SafeString(select(2, Secrets.Field(a, "name")))
 		if not name then
-			return nil
+			unreadable = true
+			name = ""
 		end
 		-- Only "player" when you cast it (Forever hides other casters).
 		if oaths[name] and Secrets.SafeString(select(2, Secrets.Field(a, "sourceUnit"))) == "player" then
@@ -104,7 +109,41 @@ local function readBlessings(unit, nameMap, oaths)
 			end
 		end
 	end
+	if unreadable then
+		return nil, nil, set
+	end
 	return set, oath
+end
+
+local function idOf(m)
+	return m.guid or m.name
+end
+
+-- Your Blessing landed on m in a PvP match.
+function Roster:NoteGiven(m, key, expirationTime)
+	local id = idOf(m)
+	given[id] = given[id] or {}
+	given[id][key] = expirationTime
+	tried[id] = nil
+	if m.guess then
+		m.guess[key] = expirationTime
+	end
+	m.triedAt = nil
+end
+
+-- A press on m didn't become a cast (line of sight, range): others go first.
+function Roster:NoteTried(m)
+	m.triedAt = GetTime()
+	tried[idOf(m)] = m.triedAt
+end
+
+function Roster:FindUnit(unit)
+	for _, m in ipairs(self.members) do
+		if m.unit == unit then
+			return m
+		end
+	end
+	return nil
 end
 
 function Roster:Scan()
@@ -135,7 +174,19 @@ function Roster:Scan()
 					visible = visible,
 					usable = online and not dead and visible,
 				}
-				m.buffs, m.myOath = readBlessings(unit, nameMap, oaths)
+				local partial
+				m.buffs, m.myOath, partial = readBlessings(unit, nameMap, oaths)
+				if not m.buffs and Compat.InPvPMatch() then
+					local id = idOf(m)
+					if dead then
+						given[id] = nil -- Blessings don't survive death
+					end
+					m.guess = partial or {}
+					for key, exp in pairs(given[id] or {}) do
+						m.guess[key] = m.guess[key] or exp
+					end
+					m.triedAt = tried[id]
+				end
 				members[#members + 1] = m
 				if class == "PALADIN" then
 					paladins[#paladins + 1] = m
@@ -203,6 +254,27 @@ local function queueScan()
 		Roster:Scan()
 	end)
 end
+
+-- In a PvP match nothing announces a death or someone coming into range, so
+-- look every few seconds (deaths also during combat, scans only outside it).
+local pvpTicker
+PK:RegisterEvent("PLAYER_ENTERING_WORLD", Roster, function()
+	given, tried = {}, {}
+	if pvpTicker then
+		pvpTicker:Cancel()
+		pvpTicker = nil
+	end
+	if Compat.InPvPMatch() and C_Timer.NewTicker then
+		pvpTicker = C_Timer.NewTicker(3, function()
+			for _, m in ipairs(Roster.members) do
+				if given[idOf(m)] and safeCall(UnitIsDeadOrGhost, m.unit) == true then
+					given[idOf(m)] = nil
+				end
+			end
+			Roster:Scan()
+		end)
+	end
+end)
 
 PK:RegisterEvent("GROUP_ROSTER_UPDATE", Roster, queueScan)
 PK:RegisterEvent("PLAYER_REGEN_ENABLED", Roster, queueScan)

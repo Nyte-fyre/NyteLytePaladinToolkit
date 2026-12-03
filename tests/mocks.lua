@@ -237,7 +237,10 @@ function UnitExists(unit)
 	end
 	return MOCK.inGroup and partyMember(unit) ~= nil
 end
-function IsInGroup()
+function IsInGroup(category)
+	if category == 2 then
+		return MOCK.instanceGroup == true
+	end
 	return MOCK.inGroup == true
 end
 function IsInRaid()
@@ -564,6 +567,9 @@ MOCK.auras = {
 if not MOCK_NO_AURAS then
 	C_UnitAuras = {
 		GetAuraDataByIndex = function(unit, i)
+			if MOCK.hideAuras then
+				error("Auras cannot be accessed when secret while tainted")
+			end
 			if unit ~= "player" then
 				local list = MOCK.unitAuras[unit] or {}
 				local a = list[i]

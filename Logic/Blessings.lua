@@ -397,17 +397,23 @@ end
 -- range) are skipped.
 function B.PickTarget(assignments, me, members, now, refreshSec, refreshLowest)
 	local lowest, lowestKey, lowestLeft
+	local missing, missingKey
 	for _, m in ipairs(members) do
 		local key = B.AssignedFor(assignments, me, m.class, m.guid)
 		if key and m.usable and m.buffs then
 			local left = B.Remaining(m, key, now)
 			if left == nil then
-				return m, key, nil, "missing"
-			end
-			if left ~= math.huge and (lowestLeft == nil or left < lowestLeft) then
+				-- triedAt: a press on them just failed, so others go first
+				if not missing or (m.triedAt or 0) < (missing.triedAt or 0) then
+					missing, missingKey = m, key
+				end
+			elseif left ~= math.huge and (lowestLeft == nil or left < lowestLeft) then
 				lowest, lowestKey, lowestLeft = m, key, left
 			end
 		end
+	end
+	if missing then
+		return missing, missingKey, nil, "missing"
 	end
 	if lowest and lowestLeft < refreshSec then
 		return lowest, lowestKey, lowestLeft, "expiring"
@@ -430,7 +436,7 @@ function B.BuildQueue(assignments, me, members, now, refreshSec, refreshLowest, 
 		if key and m.usable and m.buffs then
 			local left = B.Remaining(m, key, now)
 			if left == nil then
-				missing[#missing + 1] = { member = m, key = key, reason = "missing" }
+				missing[#missing + 1] = { member = m, key = key, reason = "missing", order = #missing }
 			elseif left ~= math.huge then
 				timed[#timed + 1] = { member = m, key = key, left = left }
 			end
@@ -438,6 +444,13 @@ function B.BuildQueue(assignments, me, members, now, refreshSec, refreshLowest, 
 	end
 	table.sort(timed, function(a, b)
 		return a.left < b.left
+	end)
+	table.sort(missing, function(a, b)
+		local ta, tb = a.member.triedAt or 0, b.member.triedAt or 0
+		if ta ~= tb then
+			return ta < tb
+		end
+		return a.order < b.order
 	end)
 	local queue = {}
 	limit = limit or 40

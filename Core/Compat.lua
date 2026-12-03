@@ -473,6 +473,16 @@ function Compat.GetAuras(unit, filter)
 	return list, "none"
 end
 
+-- In a battleground or arena. Group buffs can be hidden there the whole
+-- match, not only in combat.
+function Compat.InPvPMatch()
+	if not _G.IsInInstance then
+		return false
+	end
+	local ok, _, kind = pcall(_G.IsInInstance)
+	return ok and not Compat.IsSecret(kind) and (kind == "pvp" or kind == "arena")
+end
+
 function Compat.InCombat()
 	return InCombatLockdown and InCombatLockdown() or false
 end

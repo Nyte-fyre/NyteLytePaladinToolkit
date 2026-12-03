@@ -620,4 +620,67 @@ assert(oldDb.version == 5, "migrated to v5")
 assert(oldDb.profiles.P1.layout.holy.BuffSentinel.y == -110, "default spot raised")
 assert(oldDb.profiles.P1.layout.ret.BuffSentinel.y == -120, "moved frames left alone")
 
+-- Battlegrounds hide everyone's buffs even out of combat (report 2026-12-03:
+-- "All blessed" in a full BG raid). The button then goes by your own casts.
+if not MOCK_NO_AURAS then
+	local BM, R = P.modules.BlessingManager, P.Roster
+	local b = _G.NyteLytePaladinToolkitBuffButton
+	local ME = "Player-1-TESTER"
+	local saved = { P.profile.blessing.assignments, MOCK.party, MOCK.inGroup, MOCK.instance, MOCK.inRaid }
+	local realDead = UnitIsDeadOrGhost
+	P.profile.blessing.assignments = { [ME] = { seq = 1, ts = 1, overrides = {}, classes = {
+		PALADIN = "BLESSING_MIGHT", ROGUE = "BLESSING_MIGHT", WARRIOR = "BLESSING_MIGHT" } } }
+	MOCK.party = { { unit = "party1", name = "Stabby", class = "ROGUE" }, { unit = "party2", name = "Smashy", class = "WARRIOR" } }
+	MOCK.inGroup, MOCK.inRaid, MOCK.hideAuras = true, false, true
+	-- Anywhere else, unreadable still means unknown: nobody is targeted.
+	MOCK.instance = "party"
+	MOCK.fire("PLAYER_ENTERING_WORLD")
+	R:Scan()
+	assert(b:GetAttribute("type") == nil and BM.needingCount == 0, "dungeon: unreadable buffs never count as missing")
+	-- In a battleground everyone gets a turn.
+	MOCK.instance, MOCK.instanceGroup = "pvp", true
+	MOCK.fire("PLAYER_ENTERING_WORLD")
+	R:Scan()
+	assert(P.Comm:Channel() == "INSTANCE_CHAT", "battleground sync channel")
+	assert(b:GetAttribute("type") == "spell" and b:GetAttribute("unit") == "player" and BM.needingCount == 3, "BG: button armed")
+	local function press()
+		b:GetScript("PostClick")(b)
+	end
+	local function cast(target)
+		MOCK.fire("UNIT_SPELLCAST_SENT", "player", target, "Cast-x", 19740)
+		MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-x", 19740)
+	end
+	press() cast(nil) -- the game may not name the target: the press says who
+	assert(b:GetAttribute("unit") == "party1" and BM.needingCount == 2, "moves on after your cast")
+	-- A press that doesn't become a cast (line of sight) lets the next one go first.
+	press()
+	MOCK.runTimers()
+	assert(b:GetAttribute("unit") == "party2", "failed press: next person, not stuck")
+	press() cast("Smashy-Other Realm")
+	assert(b:GetAttribute("unit") == "party1", "then back to the one that failed")
+	R:Scan()
+	assert(BM.needingCount == 1, "rescans keep what you cast")
+	press() cast("Stabby")
+	assert(BM.needingCount == 0, "everyone blessed once")
+	-- Dying loses the Blessing: they come up again.
+	UnitIsDeadOrGhost = function(u) return u == "party2" end
+	MOCK.tick(1)
+	UnitIsDeadOrGhost = function() return false end
+	MOCK.tick(1)
+	assert(BM.needingCount == 1 and b:GetAttribute("unit") == "party2", "dead and back: needs it again")
+	-- Coverage and Oath tracking never see the guesses.
+	for _, m in ipairs(R.members) do
+		assert(m.buffs == nil, "guesses stay out of m.buffs")
+	end
+	SlashCmdList.NYTELYTEPALADINTOOLKIT("buffs")
+	assert(MOCK.printed[#MOCK.printed]:find("Battleground"), "/ptk buffs explains")
+	-- Leaving forgets it all.
+	UnitIsDeadOrGhost = realDead
+	MOCK.hideAuras, MOCK.instanceGroup = nil, nil
+	P.profile.blessing.assignments, MOCK.party, MOCK.inGroup, MOCK.instance, MOCK.inRaid = unpack(saved, 1, 5)
+	MOCK.fire("PLAYER_ENTERING_WORLD")
+	R:Scan()
+	assert(R.members[1].guess == nil and R.members[1].buffs, "outside: real buffs again")
+end
+
 M6_OK = true

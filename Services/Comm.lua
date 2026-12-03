@@ -19,7 +19,13 @@ PK.Comm = Comm
 local SEND_INTERVAL = 0.25
 local ticker
 
+local INSTANCE_GROUP = _G.LE_PARTY_CATEGORY_INSTANCE or 2
+
 function Comm:Channel()
+	-- Battleground and group-finder groups only hear INSTANCE_CHAT.
+	if IsInGroup and IsInGroup(INSTANCE_GROUP) then
+		return "INSTANCE_CHAT"
+	end
 	if IsInRaid and IsInRaid() then
 		return "RAID"
 	elseif IsInGroup and IsInGroup() then
