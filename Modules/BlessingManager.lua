@@ -1115,6 +1115,8 @@ function M:OnBlessingCast(key, target, greater)
 		if other == m or other.class == m.class then
 			other.buffs = other.buffs or {}
 			other.buffs[key] = GetTime() + blessingLength(key, greater)
+			-- In case buffs are still hidden after the fight (dungeons).
+			Roster:NoteGiven(other, key, other.buffs[key])
 			other.assumed = other.assumed or {}
 			other.assumed[key] = true
 			self.assumed[#self.assumed + 1] = { guid = other.guid, name = other.name, key = key, at = GetTime() }

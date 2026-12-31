@@ -484,6 +484,26 @@ do
 	MOCK.combat = false
 	assert(P.db.vigilLog and #P.db.vigilLog == 1, "cast logged")
 	slash("check")
+	-- Your Holy Shock on that person uses it up; on someone else it doesn't.
+	local HS_ID = 1311606
+	table.insert(MOCK.book, { name = "Holy Shock", spellID = HS_ID, itemType = 1 })
+	P.SpellRegistry:Refresh()
+	local function castOn(id, who)
+		MOCK.fire("UNIT_SPELLCAST_SENT", "player", who, "v2", id)
+		MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "v2", id)
+	end
+	castOn(VIGIL_ID, "Choppa Song")
+	castOn(HS_ID, "Eadh Aja")
+	assert(Vigil:Get(), "Holy Shock on someone else: still up")
+	MOCK.fire("ENCOUNTER_END", 1, "Boss", 1, 5, 1)
+	assert(Vigil:Get(), "it's on an ally: a boss dying doesn't end it")
+	castOn(HS_ID, "Choppa")
+	assert(not Vigil:Get(), "Holy Shock on them uses it up")
+	for i = #MOCK.book, 1, -1 do
+		if MOCK.book[i].spellID == HS_ID then
+			table.remove(MOCK.book, i)
+		end
+	end
 	bsSettings.checkVigil = false
 	Vigil.state = nil
 	for i = #MOCK.book, 1, -1 do
@@ -658,6 +678,30 @@ if not MOCK_NO_AURAS then
 	MOCK.fire("PLAYER_ENTERING_WORLD", false, false)
 	R:Scan()
 	assert(BM.needingCount == 3 and b:GetAttribute("type") == "spell", "dungeon, nothing known: button armed")
+	-- Your own Blessing: never red in combat while hidden, and yours once cast.
+	local function mine()
+		for _, r in ipairs(P.modules.BuffSentinel:Evaluate()) do
+			if r.id == "blessing" then return r.status end
+		end
+	end
+	P.AuraService.auras = {}
+	P.AuraService:Scan()
+	MOCK.combat = true
+	assert(mine() ~= "missing", "hidden: can't call your own missing")
+	-- Cast mid-fight, still hidden afterwards: not asked for again.
+	MOCK.fire("UNIT_SPELLCAST_SENT", "player", "Smashy", "Cast-e", 19740)
+	MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-e", 19740)
+	MOCK.combat = false
+	R:Scan()
+	assert(BM.needingCount == 2, "mid-fight cast remembered")
+	R.hidden = false -- the fight started with readable buffs
+	MOCK.combat = true
+	BM:OnBlessingCast("BLESSING_MIGHT", "Tester", false)
+	MOCK.combat = false
+	R:Scan()
+	assert(BM.needingCount == 1, "also when they were readable before the fight")
+	BM.assumed = {}
+	assert(mine() == "ok", "your own cast shows as yours: " .. tostring(mine()))
 	-- Readable again: the truth replaces the guesses.
 	MOCK.hideAuras = nil
 	MOCK.runTimers()

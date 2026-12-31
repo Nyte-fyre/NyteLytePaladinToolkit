@@ -64,9 +64,11 @@ function M:Evaluate()
 	local results = {}
 
 	local inCombat = PK.Compat.InCombat()
-	-- In a battleground your buffs stay hidden between fights too: one that
-	-- isn't in the old snapshot may well be there, so don't call it missing.
-	local blind = AS.frozen and (not inCombat or PK.Compat.InPvPMatch())
+	-- In a battleground (and some dungeons) your buffs stay hidden between
+	-- fights too: one that isn't in the old snapshot may well be there, so
+	-- don't call it missing.
+	local hidden = PK.Roster:BuffsHidden()
+	local blind = AS.frozen and (not inCombat or hidden)
 	local function add(id, label, aura, fallbackIcon, long, combatOnly, needsBuffs)
 		local remaining = AS:Remaining(aura)
 		local status
@@ -144,6 +146,14 @@ function M:Evaluate()
 			-- Your row says which Blessing you give yourself.
 			local aura = AS:GetBlessingByKey(expected)
 			local fallback = registryIcon(expected) or registryIcon("BLESSING_MIGHT")
+			if not (aura and AS:Remaining(aura)) and hidden then
+				-- Hidden: go by your own cast or what was last seen.
+				local own = PK.Roster:FindUnit("player") or PK.Roster:Find(myId)
+				local exp = own and own.guess and own.guess[expected]
+				if exp and (exp == 0 or exp > GetTime()) then
+					aura = { name = spellName(expected, "Blessing"), icon = fallback, expirationTime = exp, predicted = true }
+				end
+			end
 			if aura and not AS.IsMine(aura) and AS:Remaining(aura) then
 				-- It's there, but another paladin cast it: yellow.
 				results[#results + 1] = {

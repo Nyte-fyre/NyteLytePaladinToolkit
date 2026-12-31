@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** the Light's Vigil timer now ends when your Holy Shock on that
+  person uses it up, instead of always counting 30 seconds. The end of a boss
+  fight no longer clears it.
+- **Fixed:** with buffs hidden, your own Blessing could show as missing in
+  combat, and Blessings cast mid-fight were asked for again afterwards.
 - **Fixed:** in dungeons where the game keeps buffs hidden between fights, the
   buff button said "All blessed" and couldn't buff anyone. It now goes by what
   it last saw and by your own casts, like in battlegrounds.

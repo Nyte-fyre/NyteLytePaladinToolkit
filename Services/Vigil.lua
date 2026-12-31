@@ -1,10 +1,10 @@
 local _, PK = ...
 
--- Light's Vigil (Holy capstone talent): one at a time, on an ally or an
--- enemy, reported to last 30 seconds. Tracked from your own casts only
+-- Light's Vigil (Holy capstone talent): on one ally for 30 seconds, used up
+-- by your next Holy Shock on them. Tracked from your own casts only
 -- (UNIT_SPELLCAST_SENT names the target and UNIT_SPELLCAST_SUCCEEDED
--- confirms it; both stay readable in combat). Enemy debuffs can't be read in
--- combat, so the timer is a prediction: a recast replaces it.
+-- confirms it; both stay readable in combat). Buffs can't be read in combat,
+-- so the timer is a prediction: a recast replaces it.
 -- Casts are logged to NyteLytePaladinToolkitDB.vigilLog so the real spell
 -- and duration can be checked from the saved variables.
 -- Fires PK_VIGIL_UPDATED.
@@ -16,7 +16,7 @@ PK.Vigil = Vigil
 
 local DEFAULT_DURATION = 30 -- reported; set NyteLytePaladinToolkitDB.vigilDuration to override
 local LOG_MAX = 30
-local pending -- { target, at } from UNIT_SPELLCAST_SENT
+local pending, pendingShock -- { target, at } from UNIT_SPELLCAST_SENT
 
 local function log(event, fields)
 	local db = PK.db
@@ -42,8 +42,8 @@ function Vigil:IsKnown()
 	return PK.SpellRegistry:IsKnown("LIGHTS_VIGIL")
 end
 
-local function isVigil(spellID)
-	local r = PK.SpellRegistry:Get("LIGHTS_VIGIL")
+local function isSpell(key, spellID)
+	local r = PK.SpellRegistry:Get(key)
 	if not r or not spellID then
 		return false
 	end
@@ -57,12 +57,18 @@ local function isVigil(spellID)
 	if r.name and name == r.name then
 		return true
 	end
-	for _, n in ipairs(PK.Spells.byKey.LIGHTS_VIGIL.names) do
+	for _, n in ipairs(PK.Spells.byKey[key].names) do
 		if n == name then
 			return true
 		end
 	end
 	return false
+end
+
+-- Cast targets can be just the first part of a two-part name, or carry a realm.
+local function sameName(a, b)
+	a, b = a:match("^([^%-]+)") or a, b:match("^([^%-]+)") or b
+	return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
 end
 
 -- { name, expires } while active, else nil.
@@ -84,7 +90,9 @@ PK:RegisterEvent("UNIT_SPELLCAST_SENT", Vigil, function(_, _, unit, target, _, s
 		return
 	end
 	local id = Secrets.SafeNumber(spellID)
-	if id and isVigil(id) then
+	if id and isSpell("HOLY_SHOCK", id) then
+		pendingShock = { target = Secrets.SafeString(target), at = GetTime() }
+	elseif id and isSpell("LIGHTS_VIGIL", id) then
 		pending = { target = Secrets.SafeString(target), at = GetTime() }
 	end
 end)
@@ -94,7 +102,18 @@ PK:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", Vigil, function(_, _, unit, _, spel
 		return
 	end
 	local id = Secrets.SafeNumber(spellID)
-	if not (id and isVigil(id)) then
+	if id and isSpell("HOLY_SHOCK", id) then
+		local on = pendingShock and GetTime() - pendingShock.at < 10 and pendingShock.target or nil
+		pendingShock = nil
+		local s = Vigil:Get()
+		if s and on and on ~= "" and sameName(on, s.name) then
+			log("used", { target = on, left = math.floor(s.expires - GetTime()) })
+			Vigil.state = nil
+			PK:Fire("PK_VIGIL_UPDATED")
+		end
+		return
+	end
+	if not (id and isSpell("LIGHTS_VIGIL", id)) then
 		return
 	end
 	local target = pending and GetTime() - pending.at < 10 and pending.target or nil
@@ -102,12 +121,4 @@ PK:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", Vigil, function(_, _, unit, _, spel
 	log("cast", { spellID = id, target = target })
 	Vigil.state = { name = (target and target ~= "") and target or "target", expires = GetTime() + duration() }
 	PK:Fire("PK_VIGIL_UPDATED")
-end)
-
--- An encounter ending ends whatever was on the boss.
-PK:RegisterEvent("ENCOUNTER_END", Vigil, function()
-	if Vigil.state then
-		Vigil.state = nil
-		PK:Fire("PK_VIGIL_UPDATED")
-	end
 end)
