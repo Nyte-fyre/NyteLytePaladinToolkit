@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** after some boss fights (seen on Jarien and Sothos) the game never
+  says the fight ended, so the Holy reminders treated every mob as a boss and
+  Blessing changes stopped syncing until a /reload. The Toolkit now notices
+  by itself that the fight is over.
 - **Works alongside PallyPower:** paladins running PallyPower Forever, PP
   Forever or Hand of Light now show up in the Blessing grid with their real
   assignments, marked "(PallyPower)", and count for group coverage and the

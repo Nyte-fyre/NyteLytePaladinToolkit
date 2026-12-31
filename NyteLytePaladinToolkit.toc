@@ -36,6 +36,7 @@ Data\Presets.lua
 Core\Config.lua
 Services\SpellRegistry.lua
 Services\AuraService.lua
+Services\Encounter.lua
 Services\Comm.lua
 Services\Roster.lua
 Services\PallyPowerLink.lua

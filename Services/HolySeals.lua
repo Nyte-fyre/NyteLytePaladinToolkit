@@ -161,10 +161,18 @@ PK:RegisterEvent("ENCOUNTER_START", HS, function(_, _, encounterID, encounterNam
 	HS.encounter = Secrets.SafeString(encounterName) or "boss"
 	PK:Fire("PK_HOLY_SEALS_UPDATED")
 end)
-PK:RegisterEvent("ENCOUNTER_END", HS, function()
+local function encounterOver(reason)
+	log("encounterOver", { reason = reason, name = HS.encounter })
 	HS.encounter = nil
 	HS.jol = nil
 	PK:Fire("PK_HOLY_SEALS_UPDATED")
+end
+PK:RegisterEvent("ENCOUNTER_END", HS, function()
+	encounterOver("ENCOUNTER_END")
+end)
+-- The end event never came (Services/Encounter.lua).
+PK:On("PK_ENCOUNTER_OVER", HS, function()
+	encounterOver("backup")
 end)
 
 -- Low mana (display only) ------------------------------------------------------------------

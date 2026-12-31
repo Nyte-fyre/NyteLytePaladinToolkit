@@ -178,6 +178,10 @@ PK:RegisterEvent("ENCOUNTER_END", Comm, function()
 	Comm.inEncounter = false
 	Comm:StartTicker()
 end)
+PK:On("PK_ENCOUNTER_OVER", Comm, function()
+	Comm.inEncounter = false
+	Comm:StartTicker()
+end)
 PK:RegisterEvent("PLAYER_REGEN_ENABLED", Comm, function()
 	Comm:StartTicker()
 end)

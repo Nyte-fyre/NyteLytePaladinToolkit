@@ -182,3 +182,45 @@ assert(next(PPL.rows) == nil and not BM:IsPallyPower(HM), "forgotten after leavi
 MOCK.party, MOCK.inGroup, MOCK.leader = unpack(saved, 1, 3)
 P.Roster:Scan()
 MOCK.runTimers()
+
+-- A boss fight whose end the game never announces.
+do
+	local HS, Comm, Enc = P.HolySeals, P.Comm, P.Encounter
+	local oldCombat, oldUAC, oldAPI, oldDead = MOCK.combat, UnitAffectingCombat, C_InstanceEncounter, UnitIsDeadOrGhost
+	local fighting, dead, progress = true, false, nil
+	UnitAffectingCombat = function(u) return u == "party1" and fighting end
+	UnitIsDeadOrGhost = function() return dead end
+	C_InstanceEncounter = { IsEncounterInProgress = function() return progress end }
+	local function wait(sec)
+		for _ = 1, sec / 2 do MOCK.advance(2) Enc:Check() end
+	end
+	local function on() return HS.encounter ~= nil and Comm.inEncounter end
+	local function off() return HS.encounter == nil and not Comm.inEncounter end
+	MOCK.combat = false
+	MOCK.fire("ENCOUNTER_START", 3760, "Jarien and Sothos", 1, 5)
+	progress = false
+	wait(60)
+	assert(on(), "a group member still fights: not over, even if the game never said in progress")
+	fighting, dead = false, true
+	wait(60)
+	assert(on(), "dead: can't tell, stay")
+	dead = false
+	wait(10)
+	assert(on(), "a short pause isn't the end")
+	wait(14)
+	assert(off(), "nobody fighting: over")
+	-- Pulling the next pack right away: the game's own check ends it.
+	MOCK.combat, progress = true, true
+	MOCK.fire("ENCOUNTER_START", 3760, "Jarien and Sothos", 1, 5)
+	wait(60)
+	assert(on(), "real fight")
+	progress = false
+	wait(8)
+	assert(off(), "game says over, even in combat")
+	-- The normal end still works.
+	MOCK.fire("ENCOUNTER_START", 1, "Boss", 1, 5)
+	assert(on())
+	MOCK.fire("ENCOUNTER_END", 1, "Boss", 1, 5, 1)
+	assert(off() and not Enc.active)
+	MOCK.combat, UnitAffectingCombat, C_InstanceEncounter, UnitIsDeadOrGhost = oldCombat, oldUAC, oldAPI, oldDead
+end
