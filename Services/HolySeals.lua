@@ -170,7 +170,7 @@ end
 PK:RegisterEvent("ENCOUNTER_END", HS, function()
 	encounterOver("ENCOUNTER_END")
 end)
--- The end event never came (Services/Encounter.lua).
+-- The end event never came (PK.Encounter, Services/Comm.lua).
 PK:On("PK_ENCOUNTER_OVER", HS, function()
 	encounterOver("backup")
 end)
