@@ -1049,7 +1049,7 @@ end
 -- Battlegrounds: remember who the press was for. If no cast follows within
 -- two seconds (line of sight, range), the next person gets a turn.
 function M:OnPress(unit)
-	local m = unit and PK.Compat.InPvPMatch() and Roster:FindUnit(unit)
+	local m = unit and Roster:BuffsHidden() and Roster:FindUnit(unit)
 	if not m then
 		return
 	end
@@ -1095,7 +1095,7 @@ end
 -- One of your Blessings landed. In combat the group's buffs can't be read,
 -- so assume it's on them for the full hour until the next scan says.
 function M:OnBlessingCast(key, target, greater)
-	if PK.Compat.InPvPMatch() then
+	if Roster:BuffsHidden() then
 		self:OnBattlegroundCast(key, target, greater)
 		return
 	end
@@ -1204,7 +1204,7 @@ function M:OnEnable()
 		if awaitingPostCombat and not PK.Compat.InCombat() then
 			awaitingPostCombat = false
 			local now = M.needingCount or 0
-			if settings().postCombatAlert and now > preCombatNeeding and not PK.Compat.InPvPMatch() then
+			if settings().postCombatAlert and now > preCombatNeeding and not Roster:BuffsHidden() then
 				M:SetPulse(true)
 				PK:Print(PK.Theme.Color("gold", L["After combat:"] .. " ")
 					.. L["%d need your Blessing: %s"]:format(now, table.concat(M.missingNames or {}, ", ")))

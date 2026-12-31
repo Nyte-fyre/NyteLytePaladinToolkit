@@ -10,9 +10,10 @@ local _, PK = ...
 local Compat = PK.Compat
 local Secrets = PK.Secrets
 local Roster = { members = {}, paladins = {} }
--- Battlegrounds hide everyone's buffs, so there the buff button goes by your
--- own casts: given[id][key] = expiration, tried[id] = last press that didn't
--- turn into a cast. Only used in a PvP match (see Compat.InPvPMatch).
+-- Battlegrounds hide everyone's buffs, and a dungeon can too, even between
+-- fights. Then the buff button goes by what was last seen on each person and
+-- by your own casts: given[id][key] = expiration, tried[id] = last press that
+-- didn't turn into a cast. A readable scan always replaces them.
 local given, tried = {}, {}
 PK.Roster = Roster
 
@@ -152,12 +153,31 @@ function Roster:FindUnit(unit)
 	return nil
 end
 
+-- Are the group's buffs hidden for now (not just one person's)?
+function Roster:BuffsHidden()
+	return self.hidden == true or Compat.InPvPMatch()
+end
+
+-- In a dungeon, raid or PvP match?
+local function inInstance()
+	return safeCall(IsInInstance) == true
+end
+
 function Roster:Scan()
 	if Compat.InCombat() then
 		return false
 	end
 	local nameMap, oaths = blessingNameMap(), oathNames()
 	local members, paladins = {}, {}
+	-- Your own buffs unreadable too: the game is hiding them all.
+	local pvp = Compat.InPvPMatch()
+	local hidden = pvp or readBlessings("player", nameMap, oaths) == nil
+	if hidden and not self.hidden and not pvp and PK.db then
+		PK.db.hiddenBuffs = { t = time(), secret = Compat.AurasAreSecret(), encounter = PK.Encounter.active,
+			instance = inInstance(), err = tostring(self.lastReadError):sub(1, 160),
+			count = ((PK.db.hiddenBuffs or {}).count or 0) + 1 }
+	end
+	self.hidden = hidden
 	for _, unit in ipairs(units()) do
 		if safeCall(UnitExists, unit) then
 			local name = Compat.UnitDisplayName(unit) or safeCall(UnitName, unit)
@@ -182,7 +202,13 @@ function Roster:Scan()
 				}
 				local partial
 				m.buffs, m.myOath, partial = readBlessings(unit, nameMap, oaths)
-				if not m.buffs and Compat.InPvPMatch() then
+				if m.buffs and not pvp then
+					local seen = {}
+					for key, exp in pairs(m.buffs) do
+						seen[key] = exp
+					end
+					given[idOf(m)], tried[idOf(m)] = seen, nil
+				elseif not m.buffs and hidden then
 					local id = idOf(m)
 					if dead then
 						given[id] = nil -- Blessings don't survive death
@@ -202,6 +228,12 @@ function Roster:Scan()
 	end
 	self.members, self.paladins = members, paladins
 	PK:Fire("PK_ROSTER_UPDATED")
+	if hidden and not pvp then
+		-- Nothing announces range, deaths or buffs becoming readable again.
+		PK:Debounce("RosterHidden", 3, function()
+			Roster:Scan()
+		end)
+	end
 	return true
 end
 
@@ -265,11 +297,11 @@ end
 -- look every few seconds (deaths also during combat, scans only outside it).
 local pvpTicker
 PK:RegisterEvent("PLAYER_ENTERING_WORLD", Roster, function(_, _, _, isReload)
-	-- A /reload mid-match must not forget who you blessed.
-	local kept = isReload and Compat.InPvPMatch() and PK.db and PK.db.pvpGiven
+	-- A /reload in a match or dungeon must not forget who you blessed.
+	local kept = isReload and inInstance() and PK.db and PK.db.pvpGiven
 	given, tried = type(kept) == "table" and kept or {}, {}
 	if PK.db then
-		PK.db.pvpGiven = Compat.InPvPMatch() and given or nil
+		PK.db.pvpGiven = inInstance() and given or nil
 	end
 	if pvpTicker then
 		pvpTicker:Cancel()

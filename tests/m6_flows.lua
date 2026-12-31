@@ -632,11 +632,51 @@ if not MOCK_NO_AURAS then
 		PALADIN = "BLESSING_MIGHT", ROGUE = "BLESSING_MIGHT", WARRIOR = "BLESSING_MIGHT" } } }
 	MOCK.party = { { unit = "party1", name = "Stabby", class = "ROGUE" }, { unit = "party2", name = "Smashy", class = "WARRIOR" } }
 	MOCK.inGroup, MOCK.inRaid, MOCK.hideAuras = true, false, true
-	-- Anywhere else, unreadable still means unknown: nobody is targeted.
-	MOCK.instance = "party"
+	-- A dungeon can hide them too, even between fights (report 2026-12-30:
+	-- "All blessed" and no way to buff). What was seen before still counts.
+	MOCK.instance, MOCK.hideAuras = "party", nil
+	local realAuras = MOCK.unitAuras
+	MOCK.unitAuras = { party1 = { { name = "Blessing of Might", spellId = 19740, duration = 3600, expirationTime = GetTime() + 3000 } } }
 	MOCK.fire("PLAYER_ENTERING_WORLD")
 	R:Scan()
-	assert(b:GetAttribute("type") == nil and BM.needingCount == 0, "dungeon: unreadable buffs never count as missing")
+	assert(not R:BuffsHidden() and R:FindUnit("party1").buffs.BLESSING_MIGHT, "readable: real buffs")
+	local readable = BM.needingCount
+	MOCK.hideAuras = true
+	R:Scan()
+	assert(R:BuffsHidden() and R:FindUnit("party1").buffs == nil, "hidden now")
+	assert(BM.needingCount == readable and b:GetAttribute("type") == "spell", "dungeon: remembers what it saw, button armed")
+	assert(P.db.hiddenBuffs.instance == true, "noted for the log")
+	MOCK.fire("PLAYER_ENTERING_WORLD", false, true)
+	R:Scan()
+	assert(BM.needingCount == readable, "a /reload remembers too")
+	local unit = b:GetAttribute("unit")
+	b:GetScript("PostClick")(b)
+	MOCK.fire("UNIT_SPELLCAST_SENT", "player", nil, "Cast-d", 19740)
+	MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-d", 19740)
+	assert(BM.needingCount == readable - 1 and b:GetAttribute("unit") ~= unit, "dungeon: your cast counts, next person")
+	-- Nothing seen before (hidden since login): everyone gets a turn.
+	MOCK.fire("PLAYER_ENTERING_WORLD", false, false)
+	R:Scan()
+	assert(BM.needingCount == 3 and b:GetAttribute("type") == "spell", "dungeon, nothing known: button armed")
+	-- Readable again: the truth replaces the guesses.
+	MOCK.hideAuras = nil
+	MOCK.runTimers()
+	assert(not R:BuffsHidden() and BM.needingCount == readable, "looks again by itself")
+	MOCK.unitAuras, MOCK.hideAuras = realAuras, true
+	-- Oath of Light survives a /reload while buffs are hidden.
+	local Oath, oldLog, oldLen = P.Oath, P.db.oathLog, P.db.oathDuration
+	Oath.state, P.db.oathDuration = nil, 3600
+	P.db.oathLog = { { event = "cast", target = "Smashy", matched = "Smashy", t = time() - 600 } }
+	Oath:Restore()
+	assert(Oath:Get() and Oath:Get().name == "Smashy" and math.abs(Oath:Remaining() - 3000) < 2, "Oath remembered")
+	Oath.state = nil
+	P.db.oathLog = { { event = "cast", target = "Smashy", t = time() - 4000 } }
+	Oath:Restore()
+	assert(Oath:Get() == nil, "an old one is over")
+	P.db.oathLog = { { event = "cast", target = "Smashy", t = time() - 60 }, { event = "gone", target = "Smashy", t = time() } }
+	Oath:Restore()
+	assert(Oath:Get() == nil, "gone stays gone")
+	P.db.oathLog, P.db.oathDuration = oldLog, oldLen
 	-- In a battleground everyone gets a turn.
 	MOCK.instance, MOCK.instanceGroup = "pvp", true
 	MOCK.fire("PLAYER_ENTERING_WORLD")

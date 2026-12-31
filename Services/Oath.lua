@@ -167,6 +167,32 @@ PK:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", Oath, function(_, _, unit, _, spell
 	})
 end)
 
+-- A /reload forgets the state, and a dungeon can hide the buff itself: pick
+-- up the last cast or sighting from the log while its time isn't over.
+-- Counts as a guess (cast) until a scan sees the buff.
+function Oath:Restore()
+	local oathLog = PK.db and PK.db.oathLog
+	if self.state or type(oathLog) ~= "table" then
+		return
+	end
+	for i = #oathLog, 1, -1 do
+		local e = oathLog[i]
+		if e.event == "gone" then
+			return
+		elseif (e.event == "cast" or e.event == "seen") and type(e.target) == "string" and type(e.t) == "number" then
+			local length = e.event == "seen" and tonumber(e.left) or duration()
+			local left = (length or 0) - (time() - e.t)
+			if left > 0 then
+				set({ name = e.matched or e.target, expires = GetTime() + left, source = "cast" })
+			end
+			return
+		end
+	end
+end
+PK:On("PK_READY", Oath, function()
+	Oath:Restore()
+end)
+
 -- Out-of-combat confirmation from the group scan -------------------------------------------
 
 PK:On("PK_ROSTER_UPDATED", Oath, function()
@@ -194,8 +220,8 @@ PK:On("PK_ROSTER_UPDATED", Oath, function()
 	local s = Oath:Get()
 	if s then
 		local m = (s.guid and PK.Roster:Find(s.guid)) or memberByName(s.name)
-		if not m or m.buffs ~= nil then
-			log("gone", { target = s.name, reason = m and "buff missing" or "left group" })
+		if not m or m.buffs ~= nil or m.dead then
+			log("gone", { target = s.name, reason = m and (m.dead and "died" or "buff missing") or "left group" })
 			set(nil)
 		end
 	end

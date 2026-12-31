@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** in dungeons where the game keeps buffs hidden between fights, the
+  buff button said "All blessed" and couldn't buff anyone. It now goes by what
+  it last saw and by your own casts, like in battlegrounds.
+- **Fixed:** Oath of Light on the tank showed as missing after a /reload while
+  buffs were hidden. It's remembered until its time runs out.
 - **Fixed:** after some boss fights (seen on Jarien and Sothos) the game never
   says the fight ended, so the Holy reminders treated every mob as a boss and
   Blessing changes stopped syncing until a /reload. The Toolkit now notices
